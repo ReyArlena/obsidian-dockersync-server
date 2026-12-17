@@ -304,6 +304,12 @@ a:hover {
     text-decoration-color: currentColor;
 }
 
+/* What was a link in the note but leads nowhere a page may go. */
+a:not([href]) {
+    color: inherit;
+    text-decoration: none;
+}
+
 a.external-link::after {
     content: '↗';
     margin-left: 0.12em;
@@ -319,6 +325,7 @@ a.external-link::after {
 }
 
 a.tag {
+    color: var(--primary);
     padding: 0.1em 0.55em;
     background: color-mix(in oklch, var(--primary), transparent 86%);
     border-radius: 999px;
