@@ -3,11 +3,14 @@
 pub mod admin;
 pub mod api;
 pub mod blobs;
+pub mod check;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod export;
 pub mod hub;
 pub mod limiter;
+pub mod prune;
 pub mod store;
 pub mod util;
 
@@ -56,6 +59,11 @@ pub async fn start(config: Config, shutdown: impl Future<Output = ()> + Send + '
     let addr = listener.local_addr()?;
     let state = AppState::new(config, db);
     let app = api::router(state.clone());
-    let task = tokio::spawn(async move { axum::serve(listener, app).with_graceful_shutdown(shutdown).await });
+    let pruning = tokio::spawn(prune::run_forever(state.clone()));
+    let task = tokio::spawn(async move {
+        let result = axum::serve(listener, app).with_graceful_shutdown(shutdown).await;
+        pruning.abort();
+        result
+    });
     Ok(Running { addr, state, task })
 }

@@ -13,3 +13,8 @@ All notable changes to the Docker Sync server are documented here. The format fo
   against the version the client saw, encrypted blobs, and a WebSocket that announces changes.
 - `dockersync user` commands to add, list and remove users, replace account keys, set storage limits
   and sign devices out.
+- Old versions are thinned out every hour: one per ten minutes for the last day, one per hour before
+  that, until they are older than the vault's history period. Versions a device still needs to merge
+  its changes are kept. Stored files nothing refers to are removed.
+- `dockersync export` decrypts a vault to a plain folder without Obsidian.
+- `dockersync check` verifies that every stored file is present and undamaged.

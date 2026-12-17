@@ -557,8 +557,11 @@ pub fn list_live(conn: &Connection, vault_id: &str) -> ApiResult<Vec<FileRecord>
 // Blobs
 
 pub fn record_blob(conn: &Connection, vault_id: &str, hash: &str, size: i64) -> ApiResult<()> {
+    // Uploading again renews the time, which keeps an unused blob from being
+    // cleaned up before the version that needs it is pushed.
     conn.execute(
-        "INSERT OR IGNORE INTO blobs (vault_id, hash, size, created_at) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO blobs (vault_id, hash, size, created_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (vault_id, hash) DO UPDATE SET created_at = excluded.created_at",
         params![vault_id, hash, size, now_ms()],
     )?;
     Ok(())

@@ -1,5 +1,6 @@
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -8,7 +9,7 @@ use dockersync::blobs::BlobStore;
 use dockersync::config::{Config, DataArgs, ServeArgs, db_path};
 use dockersync::db::Db;
 use dockersync::util::human_size;
-use dockersync::{admin, start};
+use dockersync::{admin, check, export, start};
 
 /// Server for the Docker Sync plugin for Obsidian.
 #[derive(Parser)]
@@ -27,6 +28,20 @@ enum Command {
     /// Manage users.
     #[command(subcommand)]
     User(UserCommand),
+    /// Decrypt a vault to a plain folder. Needs the vault's passphrase.
+    Export {
+        /// User the vault belongs to.
+        #[arg(long)]
+        user: String,
+        /// Label or id of the vault.
+        #[arg(long)]
+        vault: String,
+        /// Folder to write the files to. Must be empty or not exist yet.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Verify that every stored file is present and undamaged.
+    Check,
     /// Check that the server answers. Used by the container health check.
     Healthcheck {
         #[arg(long, env = "DOCKERSYNC_LISTEN", default_value = "0.0.0.0:8080")]
@@ -78,6 +93,8 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Serve(args) => serve(Config::new(&cli.data, &args)),
         Command::User(command) => user(&cli.data, command),
+        Command::Export { user, vault, out } => export_vault(&cli.data, &user, &vault, &out),
+        Command::Check => check_data(&cli.data),
         Command::Healthcheck { listen } => healthcheck(listen),
     };
     match result {
@@ -182,6 +199,47 @@ fn user(data: &DataArgs, command: UserCommand) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn export_vault(data: &DataArgs, user: &str, vault: &str, out: &std::path::Path) -> Result<(), String> {
+    let db = Db::open(&db_path(&data.data_dir)).map_err(|e| e.to_string())?;
+    let blobs = BlobStore::new(&data.data_dir);
+    let vault_id = export::find_vault(&db, user, vault)?;
+    if out.read_dir().is_ok_and(|mut entries| entries.next().is_some()) {
+        return Err(format!("{} is not empty", out.display()));
+    }
+    let passphrase = match std::env::var("DOCKERSYNC_PASSPHRASE") {
+        Ok(passphrase) => passphrase,
+        Err(_) => rpassword::prompt_password("Vault passphrase: ").map_err(|e| e.to_string())?,
+    };
+    let report = export::export(&db, &blobs, &vault_id, &passphrase, out)?;
+    println!("Wrote {} files to {}.", report.written, out.display());
+    for problem in &report.failed {
+        eprintln!("skipped: {problem}");
+    }
+    if report.failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} files could not be written", report.failed.len()))
+    }
+}
+
+fn check_data(data: &DataArgs) -> Result<(), String> {
+    let db = Db::open(&db_path(&data.data_dir)).map_err(|e| e.to_string())?;
+    let report = check::check(&db, &BlobStore::new(&data.data_dir))?;
+    for problem in &report.problems {
+        eprintln!("{problem}");
+    }
+    println!(
+        "Checked {} stored files, {} problems.",
+        report.blobs,
+        report.problems.len()
+    );
+    if report.problems.is_empty() {
+        Ok(())
+    } else {
+        Err("the data folder has problems".into())
+    }
 }
 
 fn print_key(key: &str) {
