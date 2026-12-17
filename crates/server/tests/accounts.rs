@@ -122,6 +122,16 @@ async fn a_revoked_device_is_signed_out() {
     assert_eq!(phone.get("/me").await.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(laptop.get("/me").await.status(), StatusCode::OK);
 
+    // The device stays on the list, marked as signed out, so history can still name it.
+    let listed = laptop.get_json("/devices").await;
+    let revoked: Vec<bool> = listed["devices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|device| device["revoked"].as_bool().unwrap())
+        .collect();
+    assert_eq!(revoked, [false, true]);
+
     // From the command line: all devices of the user.
     assert_eq!(admin::revoke_devices(&server.running.state.db, "rey", None).unwrap(), 1);
     assert_eq!(laptop.get("/me").await.status(), StatusCode::UNAUTHORIZED);

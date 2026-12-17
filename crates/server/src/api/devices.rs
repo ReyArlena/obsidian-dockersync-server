@@ -74,7 +74,8 @@ pub async fn me(State(state): State<AppState>, Auth(session): Auth) -> ApiResult
 pub async fn list(State(state): State<AppState>, Auth(session): Auth) -> ApiResult<Json<Value>> {
     let devices = state
         .db
-        .run(move |conn| store::list_devices(conn, session.user.id, false))
+        // Signed-out devices too: the history of a file names the device of each version.
+        .run(move |conn| store::list_devices(conn, session.user.id, true))
         .await?;
     Ok(Json(json!({ "devices": devices, "current": session.device_id })))
 }

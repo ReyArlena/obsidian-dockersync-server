@@ -61,7 +61,7 @@ After five wrong keys for a user name, sign-in for that name is refused for 15 m
 | Request | Answer |
 |---|---|
 | `GET /me` | User name, device id, `used_bytes`, `quota_bytes`, `max_file_bytes`, `history_days_max` |
-| `GET /devices` | `{ "devices": [{ id, name, created_at, last_seen_at, revoked }], "current": 3 }` |
+| `GET /devices` | `{ "devices": [{ id, name, created_at, last_seen_at, revoked }], "current": 3 }`. Devices that were signed out are listed with `revoked: true` |
 | `DELETE /devices/{id}` | Signs a device of the same user out. A device may sign itself out |
 
 ## Vaults
