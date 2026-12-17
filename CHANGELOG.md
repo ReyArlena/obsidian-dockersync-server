@@ -9,3 +9,7 @@ All notable changes to the Docker Sync server are documented here. The format fo
 ### Added
 
 - Encryption format version 1 (`docs/FORMAT.md`) with test vectors in `spec/vectors/v1.json`.
+- Sync API version 1 (`docs/PROTOCOL.md`): users and devices, vaults, a change feed, pushes checked
+  against the version the client saw, encrypted blobs, and a WebSocket that announces changes.
+- `dockersync user` commands to add, list and remove users, replace account keys, set storage limits
+  and sign devices out.

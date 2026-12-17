@@ -1,0 +1,92 @@
+use axum::Json;
+use axum::extract::{Path, State};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{AppState, Auth};
+use crate::error::{ApiError, ApiResult};
+use crate::store;
+use crate::util::{new_secret, sha256_hex};
+
+#[derive(Deserialize)]
+pub struct Register {
+    user: String,
+    account_key: String,
+    device_name: String,
+}
+
+/// Signs a device in with the user's account key and gives it its own token.
+pub async fn register(State(state): State<AppState>, Json(body): Json<Register>) -> ApiResult<Json<Value>> {
+    let name = body.user.trim().to_lowercase();
+    let device_name = body.device_name.trim().to_owned();
+    if device_name.is_empty() || device_name.chars().count() > 64 {
+        return Err(ApiError::bad("device_name must be 1 to 64 characters"));
+    }
+    // One limiter entry for all names that cannot exist.
+    let limit_key = if store::valid_user_name(&name) {
+        name.clone()
+    } else {
+        String::new()
+    };
+    if !state.limiter.allowed(&limit_key) {
+        return Err(ApiError::RateLimited);
+    }
+
+    let key_hash = sha256_hex(body.account_key.trim().as_bytes());
+    let token = new_secret("dsd_");
+    let token_hash = sha256_hex(token.as_bytes());
+    let lookup = name.clone();
+    let created = state
+        .db
+        .run(move |conn| {
+            let Some(user) = store::check_account_key(conn, &lookup, &key_hash)? else {
+                return Ok(None);
+            };
+            let device_id = store::create_device(conn, user.id, &device_name, &token_hash)?;
+            Ok(Some((user, device_id)))
+        })
+        .await?;
+
+    let Some((user, device_id)) = created else {
+        state.limiter.failed(&limit_key);
+        return Err(ApiError::BadCredentials);
+    };
+    state.limiter.succeeded(&limit_key);
+    tracing::info!(user = %user.name, device = device_id, "device signed in");
+    Ok(Json(
+        json!({ "user": user.name, "device_id": device_id, "token": token }),
+    ))
+}
+
+pub async fn me(State(state): State<AppState>, Auth(session): Auth) -> ApiResult<Json<Value>> {
+    let user_id = session.user.id;
+    let used = state.db.run(move |conn| store::used_bytes(conn, user_id)).await?;
+    Ok(Json(json!({
+        "user": session.user.name,
+        "device_id": session.device_id,
+        "used_bytes": used,
+        "quota_bytes": session.user.quota_bytes,
+        "max_file_bytes": state.config.max_file_bytes,
+        "history_days_max": state.config.history_days_max,
+    })))
+}
+
+pub async fn list(State(state): State<AppState>, Auth(session): Auth) -> ApiResult<Json<Value>> {
+    let devices = state
+        .db
+        .run(move |conn| store::list_devices(conn, session.user.id, false))
+        .await?;
+    Ok(Json(json!({ "devices": devices, "current": session.device_id })))
+}
+
+/// Revokes a device of the same user. A device may revoke itself (sign out).
+pub async fn revoke(State(state): State<AppState>, Auth(session): Auth, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
+    let revoked = state
+        .db
+        .run(move |conn| store::revoke_devices(conn, session.user.id, Some(id)))
+        .await?;
+    if revoked == 0 {
+        return Err(ApiError::NotFound("device"));
+    }
+    Ok(Json(json!({ "revoked": id })))
+}

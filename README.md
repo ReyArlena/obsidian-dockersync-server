@@ -12,6 +12,7 @@ Work in progress. There is no release yet.
 ## Documentation
 
 - [Encryption format](docs/FORMAT.md)
+- [Sync protocol](docs/PROTOCOL.md)
 
 ## Development
 

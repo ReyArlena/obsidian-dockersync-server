@@ -1,0 +1,190 @@
+mod common;
+
+use common::{TestServer, id};
+use dockersync::admin;
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+
+#[tokio::test]
+async fn info_needs_no_sign_in() {
+    let server = TestServer::start().await;
+    let body: Value = server
+        .http
+        .get(server.url("/info"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(body["name"], "dockersync");
+    assert_eq!(body["protocol"], json!({ "min": 1, "max": 1 }));
+}
+
+#[tokio::test]
+async fn everything_else_needs_a_token() {
+    let server = TestServer::start().await;
+    for path in ["/me", "/vaults", "/devices", &format!("/vaults/{}/changes", id('a'))] {
+        let response = server.http.get(server.url(path)).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+        let response = server
+            .http
+            .get(server.url(path))
+            .bearer_auth("dsd_wrong")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn sign_in_needs_the_account_key() {
+    let server = TestServer::start().await;
+    let key = server.add_user("rey");
+
+    let wrong = server
+        .http
+        .post(server.url("/devices"))
+        .json(&json!({ "user": "rey", "account_key": "dsk_guess", "device_name": "phone" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let body: Value = wrong.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "bad_credentials");
+
+    // The user name is not case sensitive, and spaces around the key are ignored.
+    let device = server.sign_in("Rey", &format!(" {key}\n"), "phone").await;
+    let me = device.get_json("/me").await;
+    assert_eq!(me["user"], "rey");
+    assert_eq!(me["device_id"], device.id);
+}
+
+#[tokio::test]
+async fn repeated_wrong_keys_lock_sign_in_for_that_name() {
+    let server = TestServer::start().await;
+    let key = server.add_user("rey");
+    let attempt = |key: String| {
+        server
+            .http
+            .post(server.url("/devices"))
+            .json(&json!({ "user": "rey", "account_key": key, "device_name": "phone" }))
+            .send()
+    };
+    for _ in 0..5 {
+        assert_eq!(
+            attempt("dsk_guess".into()).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    // Now even the right key is refused for a while.
+    assert_eq!(attempt(key).await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn a_new_account_key_keeps_devices_signed_in() {
+    let server = TestServer::start().await;
+    let old_key = server.add_user("rey");
+    let device = server.sign_in("rey", &old_key, "laptop").await;
+
+    let new_key = admin::reset_key(&server.running.state.db, "rey").unwrap();
+    assert_eq!(device.get("/me").await.status(), StatusCode::OK);
+
+    let with_old = server
+        .http
+        .post(server.url("/devices"))
+        .json(&json!({ "user": "rey", "account_key": old_key, "device_name": "phone" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(with_old.status(), StatusCode::UNAUTHORIZED);
+    server.sign_in("rey", &new_key, "phone").await;
+}
+
+#[tokio::test]
+async fn a_revoked_device_is_signed_out() {
+    let server = TestServer::start().await;
+    let key = server.add_user("rey");
+    let laptop = server.sign_in("rey", &key, "laptop").await;
+    let phone = server.sign_in("rey", &key, "phone").await;
+
+    let listed = laptop.get_json("/devices").await;
+    assert_eq!(listed["devices"].as_array().unwrap().len(), 2);
+    assert_eq!(listed["current"], laptop.id);
+
+    let response = laptop
+        .request(reqwest::Method::DELETE, &format!("/devices/{}", phone.id))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(phone.get("/me").await.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(laptop.get("/me").await.status(), StatusCode::OK);
+
+    // From the command line: all devices of the user.
+    assert_eq!(admin::revoke_devices(&server.running.state.db, "rey", None).unwrap(), 1);
+    assert_eq!(laptop.get("/me").await.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn users_cannot_reach_each_others_vaults_or_devices() {
+    let server = TestServer::start().await;
+    let rey = server.user_with_device("rey").await;
+    let sam = server.user_with_device("sam").await;
+    let vault = id('a');
+    rey.create_vault(&vault).await;
+    let blob = rey.upload(&vault, b"secret").await;
+
+    assert_eq!(sam.get_json("/vaults").await["vaults"], json!([]));
+    for path in [
+        format!("/vaults/{vault}"),
+        format!("/vaults/{vault}/key"),
+        format!("/vaults/{vault}/changes"),
+        format!("/vaults/{vault}/deleted"),
+        format!("/vaults/{vault}/blobs/{blob}"),
+    ] {
+        assert_eq!(sam.get(&path).await.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    let push = sam
+        .post(&format!("/vaults/{vault}/batch"), json!({ "changes": [] }))
+        .await;
+    assert_eq!(push.status(), StatusCode::NOT_FOUND);
+    let upload = sam
+        .request(reqwest::Method::POST, &format!("/vaults/{vault}/blobs"))
+        .body("x")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(upload.status(), StatusCode::NOT_FOUND);
+    // The same vault id cannot be taken by someone else either.
+    let taken = sam
+        .post("/vaults", json!({ "id": vault, "label": "Mine", "envelope": {} }))
+        .await;
+    assert_eq!(taken.status(), StatusCode::CONFLICT);
+
+    let revoke = sam
+        .request(reqwest::Method::DELETE, &format!("/devices/{}", rey.id))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(revoke.status(), StatusCode::NOT_FOUND);
+    assert_eq!(rey.get("/me").await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn removing_a_user_removes_their_files() {
+    let server = TestServer::start().await;
+    let rey = server.user_with_device("rey").await;
+    let vault = id('a');
+    rey.create_vault(&vault).await;
+    let blob = rey.upload(&vault, b"content").await;
+    let on_disk = server.running.state.blobs.path(&vault, &blob);
+    assert!(on_disk.exists());
+
+    let state = &server.running.state;
+    assert_eq!(admin::remove_user(&state.db, &state.blobs, "rey").unwrap(), 1);
+    assert!(!on_disk.exists());
+    assert_eq!(rey.get("/me").await.status(), StatusCode::UNAUTHORIZED);
+    assert!(admin::list_users(&state.db).unwrap().is_empty());
+}
