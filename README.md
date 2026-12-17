@@ -27,6 +27,9 @@ plugin on each of your devices.
 The server speaks plain HTTP on port 8080. Put it behind something that adds HTTPS before using it
 from outside your home network, for example a Cloudflare Tunnel or a reverse proxy.
 
+Proxies that limit the size of a request are fine (Cloudflare allows 100 MB on its free plan): the
+plugin sends large files in parts.
+
 ### Settings
 
 Set these under `environment` in `compose.yaml`.

@@ -25,6 +25,8 @@ All notable changes to the Docker Sync server are documented here. The format fo
   `dockersync serve-share` and `compose.hardened.yaml` run that side in a container with nothing
   but the published pages.
 - Links between shared notes, with a page for links to notes that are not shared.
+- Large files can be uploaded in parts, so a proxy that limits request size is not in the way, and
+  an interrupted upload carries on where it stopped. Downloads answer range requests.
 
 ### Fixed
 

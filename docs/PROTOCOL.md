@@ -139,7 +139,20 @@ Content first, then the change that refers to it.
 ```
 
 With an `X-Blob-Hash` header the upload is refused if its SHA-256 differs. `GET /vaults/{vault}/blobs/{hash}`
-returns the bytes.
+returns the bytes, and answers `Range` requests.
+
+A file too large for one request, for example behind a proxy that limits request size, goes up in parts:
+
+| Request | Does |
+|---|---|
+| `POST /vaults/{vault}/uploads` | Starts an upload: `{ "id": "…", "max_part_bytes": 67108864 }` |
+| `PUT /vaults/{vault}/uploads/{id}/{index}` | Stores part `index` (from 0), body: the bytes. Sending a part again replaces it |
+| `GET /vaults/{vault}/uploads/{id}` | `{ "parts": [{ "index": 0, "size": 8388608 }, ...] }`, what has arrived |
+| `POST /vaults/{vault}/uploads/{id}` | Body `{ "parts": 3, "hash": "…" }`: joins parts 0 to 2 into a blob and answers like a plain upload. Refused, with the parts kept, if a part is missing or the SHA-256 of the whole differs |
+| `DELETE /vaults/{vault}/uploads/{id}` | Gives the upload up |
+
+Parts may arrive in any order and have any size up to `max_part_bytes`. The whole is held to the same
+size and storage limits as a plain upload. An upload that is not finished within a day is removed.
 
 `POST /vaults/{vault}/batch`
 

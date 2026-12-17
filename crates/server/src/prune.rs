@@ -179,6 +179,12 @@ pub async fn run(state: &AppState, now: i64) -> ApiResult<Report> {
             let blobs = prune_blobs(conn, &worker, now)?;
             // Still holding the database, so no share is created in between.
             let shares = worker.shares.sweep(&crate::store::all_shares(conn)?)?;
+            let abandoned = worker
+                .blobs
+                .sweep_uploads(std::time::Duration::from_millis(UPLOAD_GRACE as u64))?;
+            if abandoned > 0 {
+                tracing::info!("removed {abandoned} uploads that were never finished");
+            }
             Ok(Report {
                 versions,
                 blobs,

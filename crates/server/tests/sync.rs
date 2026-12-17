@@ -334,3 +334,154 @@ async fn data_survives_a_restart() {
         .unwrap();
     assert_eq!(blob.bytes().await.unwrap().as_ref(), b"kept");
 }
+
+#[tokio::test]
+async fn a_large_file_can_be_uploaded_in_parts() {
+    let server = TestServer::start().await;
+    let device = server.user_with_device("rey").await;
+    let vault = id('a');
+    device.create_vault(&vault).await;
+    let content: Vec<u8> = (0..300_000u32).map(|n| (n % 251) as u8).collect();
+    let hash = sha256(&content);
+    let put = |upload: &str, index: u32, bytes: &[u8]| {
+        device
+            .request(Method::PUT, &format!("/vaults/{vault}/uploads/{upload}/{index}"))
+            .body(bytes.to_vec())
+            .send()
+    };
+    let finish = |upload: &str, parts: u32, hash: &str| {
+        device
+            .request(Method::POST, &format!("/vaults/{vault}/uploads/{upload}"))
+            .json(&json!({ "parts": parts, "hash": hash }))
+            .send()
+    };
+
+    let begun: Value = device
+        .post(&format!("/vaults/{vault}/uploads"), json!({}))
+        .await
+        .json()
+        .await
+        .unwrap();
+    let upload = begun["id"].as_str().unwrap().to_owned();
+
+    // Parts may arrive in any order, and a part sent again replaces the first try.
+    assert_eq!(
+        put(&upload, 2, &content[200_000..]).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        put(&upload, 0, b"a first try that was cut off").await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        put(&upload, 0, &content[..100_000]).await.unwrap().status(),
+        StatusCode::OK
+    );
+
+    // What has arrived can be asked for, to carry on after an interruption.
+    let so_far = device.get_json(&format!("/vaults/{vault}/uploads/{upload}")).await;
+    assert_eq!(
+        so_far["parts"],
+        json!([{ "index": 0, "size": 100_000 }, { "index": 2, "size": 100_000 }])
+    );
+    // Not before every part is there.
+    assert_eq!(
+        finish(&upload, 3, &hash).await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        put(&upload, 1, &content[100_000..200_000]).await.unwrap().status(),
+        StatusCode::OK
+    );
+    // Not if what arrived is not what was meant.
+    let wrong = finish(&upload, 3, &sha256(b"something else")).await.unwrap();
+    assert_eq!(wrong.status(), StatusCode::BAD_REQUEST);
+
+    // The joined file was removed with the failed attempt, the parts are still there.
+    let done = finish(&upload, 3, &hash).await.unwrap();
+    assert_eq!(done.status(), StatusCode::OK);
+    let done: Value = done.json().await.unwrap();
+    assert_eq!(done["hash"], hash.as_str());
+    assert_eq!(done["size"], 300_000);
+
+    // It is a blob like any other, and the upload is gone.
+    let back = device.get(&format!("/vaults/{vault}/blobs/{hash}")).await;
+    assert_eq!(back.bytes().await.unwrap().as_ref(), content.as_slice());
+    let pushed = device
+        .push(&vault, change(&id('1'), 0, &tag('1'), &hash, content.len()))
+        .await;
+    assert_eq!(pushed["status"], "ok");
+    assert_eq!(
+        device.get(&format!("/vaults/{vault}/uploads/{upload}")).await.status(),
+        StatusCode::NOT_FOUND
+    );
+
+    // A piece of a blob can be asked for.
+    let piece = device
+        .request(Method::GET, &format!("/vaults/{vault}/blobs/{hash}"))
+        .header("range", "bytes=100000-100009")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(piece.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(piece.bytes().await.unwrap().as_ref(), &content[100_000..100_010]);
+}
+
+#[tokio::test]
+async fn an_upload_in_parts_is_held_to_the_same_limits() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut settings = config(&dir);
+    settings.max_file_bytes = 150_000;
+    let server = TestServer::start_with(settings, dir).await;
+    let device = server.user_with_device("rey").await;
+    let vault = id('a');
+    device.create_vault(&vault).await;
+    let begin = || async {
+        let begun: Value = device
+            .post(&format!("/vaults/{vault}/uploads"), json!({}))
+            .await
+            .json()
+            .await
+            .unwrap();
+        begun["id"].as_str().unwrap().to_owned()
+    };
+    let put = |upload: String, index: u32, size: usize| {
+        device
+            .request(Method::PUT, &format!("/vaults/{vault}/uploads/{upload}/{index}"))
+            .body(vec![7u8; size])
+            .send()
+    };
+
+    // Larger than a file may be, all parts together.
+    let upload = begin().await;
+    assert_eq!(put(upload.clone(), 0, 100_000).await.unwrap().status(), StatusCode::OK);
+    let over = put(upload.clone(), 1, 100_000).await.unwrap();
+    assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    // Sending the first part again is not counted twice.
+    assert_eq!(put(upload.clone(), 0, 120_000).await.unwrap().status(), StatusCode::OK);
+
+    // Giving up removes what was sent.
+    let gone = device
+        .request(Method::DELETE, &format!("/vaults/{vault}/uploads/{upload}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(gone.status(), StatusCode::OK);
+    assert_eq!(put(upload, 0, 10).await.unwrap().status(), StatusCode::NOT_FOUND);
+
+    // Another user cannot add to an upload, and an unknown one does not exist.
+    let upload = begin().await;
+    let other = server.user_with_device("sam").await;
+    let theirs = other
+        .request(Method::PUT, &format!("/vaults/{vault}/uploads/{upload}/0"))
+        .body("x")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(theirs.status(), StatusCode::NOT_FOUND);
+    assert_eq!(put(id('f'), 0, 10).await.unwrap().status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        put("../../x".into(), 0, 10).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+}

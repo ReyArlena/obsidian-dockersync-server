@@ -98,6 +98,15 @@ pub fn router(state: AppState) -> Router {
             "/vaults/{vault}/blobs",
             post(blobs::upload).layer(DefaultBodyLimit::disable()),
         )
+        .route("/vaults/{vault}/uploads", post(blobs::begin))
+        .route(
+            "/vaults/{vault}/uploads/{upload}",
+            get(blobs::parts).post(blobs::finish).delete(blobs::abandon),
+        )
+        .route(
+            "/vaults/{vault}/uploads/{upload}/{index}",
+            axum::routing::put(blobs::part).layer(DefaultBodyLimit::disable()),
+        )
         .route(
             "/vaults/{vault}/shares/{file}/assets/{name}",
             axum::routing::put(shares::upload_asset).layer(DefaultBodyLimit::disable()),
