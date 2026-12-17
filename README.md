@@ -133,6 +133,13 @@ docker compose -f compose.dev.yaml up --build -d    # sync on http://127.0.0.1:8
 docker compose -f compose.dev.yaml down
 ```
 
+### Releasing
+
+Set the version in `Cargo.toml`, run `cargo check` so `Cargo.lock` follows, move the changelog entries
+under the new version, commit, and push a tag like `v0.1.0`. The release workflow builds the image for
+amd64 and arm64 and pushes it to `ghcr.io/reyarlena/obsidian-dockersync-server` as that version and as
+`latest`.
+
 ## License
 
 [MIT](LICENSE)
