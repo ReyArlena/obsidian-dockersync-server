@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["crates/format", "crates/server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/ReyArlena/obsidian-dockersync-server"
+rust-version = "1.90"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

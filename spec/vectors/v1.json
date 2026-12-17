@@ -1,0 +1,182 @@
+{
+  "blobs": [
+    {
+      "blob": "RFNCMRAAAAAAAAAAZGVmZ2hpamtKsLW3yyWiQ4P4kCuK52fJ",
+      "chunk_size": 16,
+      "file_id": "101112131415161718191a1b1c1d1e1f",
+      "name": "empty",
+      "nonces": [
+        "000000006465666768696a6b"
+      ],
+      "plaintext": ""
+    },
+    {
+      "blob": "RFNCMRAAAAAAAAAAZWZnaGlqa2z30mfGh1cQ85mu6fFUmUSTZ7RUw3I=",
+      "chunk_size": 16,
+      "file_id": "101112131415161718191a1b1c1d1e1f",
+      "name": "shorter than a chunk",
+      "nonces": [
+        "0000000065666768696a6b6c"
+      ],
+      "plaintext": "AwoRGB8="
+    },
+    {
+      "blob": "RFNCMRAAAAAAAAAAZmdoaWprbG0G967WmuJRNeIUzhhi2HUEGcEQbwmG2Pet5HeQZteGRA==",
+      "chunk_size": 16,
+      "file_id": "101112131415161718191a1b1c1d1e1f",
+      "name": "exactly one chunk",
+      "nonces": [
+        "00000000666768696a6b6c6d"
+      ],
+      "plaintext": "AwoRGB8mLTQ7QklQV15lbA=="
+    },
+    {
+      "blob": "RFNCMRAAAAAAAAAAZ2hpamtsbW7gH+bZanRzTdPSTSTTZTDJkiQ5yNU4aqQfFJmmHuMeiAEAAABnaGlqa2xtbjavHpUj1EFB0xp8Xvd+KYNR/w7jFa3HiWXs86mu8x6sAgAAAGdoaWprbG1ucpUGNTpy0kmdHL6e677QUak8QvrnX5sR",
+      "chunk_size": 16,
+      "file_id": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "name": "two chunks and a part",
+      "nonces": [
+        "000000006768696a6b6c6d6e",
+        "010000006768696a6b6c6d6e",
+        "020000006768696a6b6c6d6e"
+      ],
+      "plaintext": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFA=="
+    },
+    {
+      "blob": "RFNCMRAAAAAAAAAAaGlqa2xtbm+/bwOAR3qg2eipN6CUyWF7gjw8gJlU/uR/z8WisLcBWAEAAABoaWprbG1ub+iqRtQeKVxbsPjVffwg0DAAvEYFPPZmmlyPHr4oz5KA",
+      "chunk_size": 16,
+      "file_id": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "name": "exactly two chunks",
+      "nonces": [
+        "0000000068696a6b6c6d6e6f",
+        "0100000068696a6b6c6d6e6f"
+      ],
+      "plaintext": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw="
+    },
+    {
+      "blob": "RFNCMQAAEAAAAAAAaWprbG1ub3Cu+K34qilXFqYBfJDiLZVdrtFBBwn+k+ZWOYtxmReFKRqtrQ==",
+      "chunk_size": 1048576,
+      "file_id": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "name": "default chunk size",
+      "nonces": [
+        "00000000696a6b6c6d6e6f70"
+      ],
+      "plaintext": "IyBOb3RlCgpTb21lIHRleHQuCg=="
+    }
+  ],
+  "content_tags": [
+    {
+      "plaintext": "",
+      "tag": "dfd01ac4a4f91f2a5a31d2a90ea243d0bf48822f1c12aeadff3e946ac1e1a962"
+    },
+    {
+      "plaintext": "aGVsbG8=",
+      "tag": "5c02542472f812c2e4a81c4189f60d38d7587172ef2787f5a8b25828459f12ff"
+    },
+    {
+      "plaintext": "IyBDYWbDqQoKbmHDr3ZlIPCfmIAK",
+      "tag": "82d743824f8d16e042c4ccf80999bd02383fd02ca157072ce98fc7442166ef1b"
+    }
+  ],
+  "envelopes": [
+    {
+      "envelope": {
+        "kdf": {
+          "alg": "argon2id",
+          "m": 32768,
+          "p": 1,
+          "salt": "MDEyMzQ1Njc4OTo7PD0+Pw==",
+          "t": 3
+        },
+        "v": 1,
+        "wrap": {
+          "alg": "aes-256-gcm",
+          "ct": "bqF9yKFFPiFbqeWaxeVZlkbNyMB89XwnCEvVDQYsS5ynEBkVPHkJ5mEwvZPVJuBg",
+          "nonce": "UFFSU1RVVldYWVpb"
+        }
+      },
+      "passphrase": "correct horse battery staple amber fox"
+    },
+    {
+      "envelope": {
+        "kdf": {
+          "alg": "argon2id",
+          "m": 8192,
+          "p": 1,
+          "salt": "MTIzNDU2Nzg5Ojs8PT4/QA==",
+          "t": 1
+        },
+        "v": 1,
+        "wrap": {
+          "alg": "aes-256-gcm",
+          "ct": "Q2Xvd9Y4uJBMZYc6LK7+C3ppi1vEBXT5fqZS0go2F7hUEvCNmBXrQMYUecmH1Yxx",
+          "nonce": "UVJTVFVWV1hZWltc"
+        }
+      },
+      "passphrase": "  Correct  HORSE-battery_staple\tamber\nfox "
+    }
+  ],
+  "file_keys": [
+    {
+      "file_id": "101112131415161718191a1b1c1d1e1f",
+      "key": "5b162e1a94e446478566d4c1ca2da84058df3003a0e7255e334813efedce001e",
+      "link_token": "4eab8f464104a5b0266a3f1cafec2b0e"
+    },
+    {
+      "file_id": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "key": "aeb05e0bb7da981233b61be636012a4d24f027e297160807476f94cc4b90d2ed",
+      "link_token": "fa87827e7263cc57e1c0fe5883f8411c"
+    }
+  ],
+  "format": 1,
+  "metas": [
+    {
+      "encrypted": "gIGCg4SFhoeIiYqL6x73dRLqMT3kGoqGAKKnyR7AgKpWJaIJR+IHU2m0ZQJVvJ5AcP06eKpVraXdUIgprcyd2dxhwbmUL/F8yX0u0fZLey3H4tUnMXjoGGQ2ph2vZjI8ZZ3EDZO8s225SRWvwrU9pvO1uh8pV+VrDz79nAGMr5crPAHNSW6QdMSIQ1schTP/i/uP6PLTeIJrngMd0Vg=",
+      "file_id": "101112131415161718191a1b1c1d1e1f",
+      "meta": {
+        "mtime": 1765000000000,
+        "path": "Folder/Note.md",
+        "size": 19,
+        "tag": "03695c94505ba8b6d7ffac40237fdfa973c9a94da077a6d66503deeea484d805"
+      },
+      "nonce": "808182838485868788898a8b"
+    },
+    {
+      "encrypted": "gYKDhIWGh4iJiouMq7rFCCGFPL5+AEk62/UZwicPCJL6aWoKjnI7OseDC2YxfVojP/s9vmASMgvpQqwF+2Sqlw6g+eOcdS1reh5YxYRatXage1bbsZvKnIfOtapj6ZST4SPNq+33KYXZVBYCRujpYK4/1CLVYJfI7BekUNGnkHs8lccF9PbVczFAJkZ1dhrGQ3jPbVci+Tqmfk4qnhQTB8lBbAG+xBSd6lhbJIUQ",
+      "file_id": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "meta": {
+        "future": {
+          "kept": true
+        },
+        "mtime": 0,
+        "path": "Café/naïve 😀.md",
+        "size": 0,
+        "tag": "dfd01ac4a4f91f2a5a31d2a90ea243d0bf48822f1c12aeadff3e946ac1e1a962"
+      },
+      "nonce": "8182838485868788898a8b8c"
+    }
+  ],
+  "passphrases": [
+    {
+      "input": "correct horse battery staple amber fox",
+      "normalised": "correct horse battery staple amber fox"
+    },
+    {
+      "input": "  Correct  HORSE-battery_staple\tamber\nfox ",
+      "normalised": "correct horse battery staple amber fox"
+    },
+    {
+      "input": "drop-down felt-tip yo-yo",
+      "normalised": "drop down felt tip yo yo"
+    }
+  ],
+  "sub_keys": {
+    "content": "ab09cd42f1f3dccabf8856e91652991fb5beff5194f9d4c8899215eae2816992",
+    "link": "0477195ca87427bad569f28133d72d52246675f28453043e7e7188fcbd72f3c2",
+    "meta": "0bdbd71264ac5e5e6dc716b4f6152eb9290029a553c297ef0875e1bbf3c7da3a",
+    "path": "ca2821677e9c99ec39c76f10904de39aa64f1c78af708de566cfb1f03ee98cd5",
+    "tag": "34f5084c23e3fbcb77fc91199fed54e69782d3d41e971a319a7c2788ffceecf2"
+  },
+  "vault_id": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+  "vault_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+}

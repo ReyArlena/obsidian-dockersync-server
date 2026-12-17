@@ -1,0 +1,26 @@
+# Build output
+/target/
+
+# Local data and configuration
+/dev-data/
+/data/
+.env
+.env.*
+!.env.example
+compose.override.yaml
+
+# SQLite files created outside the data folder by mistake
+*.db
+*.db-shm
+*.db-wal
+
+# Editors and OS
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store
+
+# Rust
+**/*.rs.bk
+rustc-ice-*.txt

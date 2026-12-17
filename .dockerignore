@@ -1,0 +1,10 @@
+target
+dev-data
+data
+.git
+.github
+.env
+.env.*
+*.md
+!README.md
+compose*.yaml
