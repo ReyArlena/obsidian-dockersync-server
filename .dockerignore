@@ -1,3 +1,4 @@
+# Everything the build does not need.
 target
 dev-data
 data
@@ -5,6 +6,8 @@ data
 .github
 .env
 .env.*
+docs
+spec
 *.md
-!README.md
 compose*.yaml
+Dockerfile

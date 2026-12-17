@@ -18,3 +18,4 @@ All notable changes to the Docker Sync server are documented here. The format fo
   its changes are kept. Stored files nothing refers to are removed.
 - `dockersync export` decrypts a vault to a plain folder without Obsidian.
 - `dockersync check` verifies that every stored file is present and undamaged.
+- Docker image for `linux/amd64` and `linux/arm64`, with `compose.yaml` as a starting point.
