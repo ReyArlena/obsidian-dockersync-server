@@ -115,9 +115,17 @@ pub fn list_users(conn: &Connection) -> ApiResult<Vec<UserSummary>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Removes a user and everything they own. Returns the ids of their vaults,
-/// whose blob folders the caller has to delete.
-pub fn delete_user(conn: &mut Connection, user_id: i64) -> ApiResult<Vec<String>> {
+/// What deleting a user or a vault leaves on disk for the caller to remove.
+#[derive(Debug, Default)]
+pub struct Leftovers {
+    /// Vaults whose blob folders are to be deleted.
+    pub vaults: Vec<String>,
+    /// Shares whose pages are to be taken down.
+    pub shares: Vec<Share>,
+}
+
+/// Removes a user and everything they own.
+pub fn delete_user(conn: &mut Connection, user_id: i64) -> ApiResult<Leftovers> {
     let tx = conn.transaction()?;
     let vaults: Vec<String> = {
         let mut statement = tx.prepare("SELECT id FROM vaults WHERE user_id = ?1")?;
@@ -125,9 +133,13 @@ pub fn delete_user(conn: &mut Connection, user_id: i64) -> ApiResult<Vec<String>
             .query_map([user_id], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?
     };
+    let mut shares = Vec::new();
+    for vault in &vaults {
+        shares.extend(list_shares(&tx, vault)?);
+    }
     tx.execute("DELETE FROM users WHERE id = ?1", [user_id])?;
     tx.commit()?;
-    Ok(vaults)
+    Ok(Leftovers { vaults, shares })
 }
 
 pub fn used_bytes(conn: &Connection, user_id: i64) -> ApiResult<i64> {
@@ -307,10 +319,12 @@ pub fn update_vault(
     find_vault(conn, user_id, id)
 }
 
-pub fn delete_vault(conn: &Connection, user_id: i64, id: &str) -> ApiResult<()> {
+/// Deletes a vault. Returns its shares, whose pages the caller has to take down.
+pub fn delete_vault(conn: &Connection, user_id: i64, id: &str) -> ApiResult<Vec<Share>> {
     find_vault(conn, user_id, id)?;
+    let shares = list_shares(conn, id)?;
     conn.execute("DELETE FROM vaults WHERE id = ?1", [id])?;
-    Ok(())
+    Ok(shares)
 }
 
 // Files
@@ -573,4 +587,119 @@ pub fn blob_known(conn: &Connection, vault_id: &str, hash: &str) -> ApiResult<bo
         [vault_id, hash],
         |row| row.get(0),
     )?)
+}
+
+// Shares
+
+/// A note published as a public page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Share {
+    pub id: String,
+    /// Id of the note.
+    pub file: String,
+    pub link: String,
+    /// Version of the note the page was made from. 0 while nothing is published.
+    pub version: i64,
+    pub digest: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+const SHARE_COLUMNS: &str = "id, file_id, link, version, digest, created_at, updated_at";
+
+fn share_from(row: &Row) -> rusqlite::Result<Share> {
+    Ok(Share {
+        id: row.get(0)?,
+        file: row.get(1)?,
+        link: row.get(2)?,
+        version: row.get(3)?,
+        digest: row.get(4)?,
+        created_at: row.get(5)?,
+        updated_at: row.get(6)?,
+    })
+}
+
+pub fn list_shares(conn: &Connection, vault_id: &str) -> ApiResult<Vec<Share>> {
+    let mut statement = conn.prepare(&format!(
+        "SELECT {SHARE_COLUMNS} FROM shares WHERE vault_id = ?1 ORDER BY created_at, id"
+    ))?;
+    let rows = statement.query_map([vault_id], share_from)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn find_share(conn: &Connection, vault_id: &str, file_id: &str) -> ApiResult<Option<Share>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {SHARE_COLUMNS} FROM shares WHERE vault_id = ?1 AND file_id = ?2"),
+            [vault_id, file_id],
+            share_from,
+        )
+        .optional()?)
+}
+
+/// Id and link of every share on the server.
+pub fn all_shares(conn: &Connection) -> ApiResult<Vec<(String, String)>> {
+    let mut statement = conn.prepare("SELECT id, link FROM shares")?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Starts sharing a file under the given new share id. If the file is shared
+/// already, that share is returned and nothing changes.
+pub fn create_share(conn: &Connection, vault_id: &str, id: &str, file_id: &str, link: &str) -> ApiResult<Share> {
+    if let Some(share) = find_share(conn, vault_id, file_id)? {
+        return Ok(share);
+    }
+    match find_file(conn, vault_id, file_id)? {
+        Some(file) if !file.deleted => {}
+        _ => return Err(ApiError::NotFound("file")),
+    }
+    let taken: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM shares WHERE link = ?1)", [link], |row| {
+        row.get(0)
+    })?;
+    if taken {
+        return Err(ApiError::Conflict("this link is used by another shared note".into()));
+    }
+    let now = now_ms();
+    conn.execute(
+        "INSERT INTO shares (id, vault_id, file_id, link, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![id, vault_id, file_id, link, now],
+    )?;
+    Ok(find_share(conn, vault_id, file_id)?.expect("the share was just inserted"))
+}
+
+/// Records that a page was published from the given version of the note.
+pub fn publish_share(conn: &Connection, id: &str, version: i64, digest: &str, now: i64) -> ApiResult<()> {
+    conn.execute(
+        "UPDATE shares SET version = ?2, digest = ?3, updated_at = ?4 WHERE id = ?1",
+        params![id, version, digest, now],
+    )?;
+    Ok(())
+}
+
+pub fn delete_share(conn: &Connection, vault_id: &str, file_id: &str) -> ApiResult<Option<Share>> {
+    let share = find_share(conn, vault_id, file_id)?;
+    if let Some(share) = &share {
+        conn.execute("DELETE FROM shares WHERE id = ?1", [&share.id])?;
+    }
+    Ok(share)
+}
+
+/// Ends the shares of files that are deleted: a deleted note is no longer
+/// public. Returns them, for the caller to take the pages down.
+pub fn drop_shares_of_deleted(conn: &Connection, vault_id: &str) -> ApiResult<Vec<Share>> {
+    let shares: Vec<Share> = {
+        let mut statement = conn.prepare(
+            "SELECT s.id, s.file_id, s.link, s.version, s.digest, s.created_at, s.updated_at FROM shares s
+             JOIN files f ON f.vault_id = s.vault_id AND f.id = s.file_id
+             WHERE s.vault_id = ?1 AND f.deleted = 1",
+        )?;
+        statement
+            .query_map([vault_id], share_from)?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    for share in &shares {
+        conn.execute("DELETE FROM shares WHERE id = ?1", [&share.id])?;
+    }
+    Ok(shares)
 }

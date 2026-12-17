@@ -1,0 +1,844 @@
+/* Shared notes. Dark only: Catppuccin Mocha with three surfaces that step up
+   from the page, the shell (crust), the sheet (mantle) and cards (base).
+   https://catppuccin.com/palette/ */
+
+@font-face {
+    font-family: 'Geist';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-cyrillic-ext-wght-normal.woff2) format('woff2');
+    unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+    font-family: 'Geist';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-cyrillic-wght-normal.woff2) format('woff2');
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+    font-family: 'Geist';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-vietnamese-wght-normal.woff2) format('woff2');
+    unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301,
+        U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+    font-family: 'Geist';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-latin-ext-wght-normal.woff2) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+        U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: 'Geist';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-latin-wght-normal.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+        U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Geist Mono';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-mono-cyrillic-ext-wght-normal.woff2) format('woff2');
+    unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+    font-family: 'Geist Mono';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-mono-cyrillic-wght-normal.woff2) format('woff2');
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+    font-family: 'Geist Mono';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-mono-vietnamese-wght-normal.woff2) format('woff2');
+    unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301,
+        U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+    font-family: 'Geist Mono';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-mono-latin-ext-wght-normal.woff2) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+        U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: 'Geist Mono';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url(fonts/geist-mono-latin-wght-normal.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+        U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+    color-scheme: dark;
+
+    /* Accents put the Mocha colour at 400. */
+    --red-400: oklch(0.756 0.13 2.764);
+    --green-400: oklch(0.858 0.109 142.715);
+    --peach-400: oklch(0.824 0.101 52.629);
+    --sapphire-400: oklch(0.791 0.096 228.653);
+
+    /* Mocha runs from text (100) through subtext (200, 300), overlay (400, 500)
+       and surface (600, 700) to base (800), mantle (900) and crust (950). */
+    --mocha-50: oklch(0.939 0.022 274.737);
+    --mocha-100: oklch(0.879 0.043 272.277);
+    --mocha-200: oklch(0.817 0.04 272.862);
+    --mocha-300: oklch(0.751 0.04 273.932);
+    --mocha-400: oklch(0.687 0.037 274.725);
+    --mocha-500: oklch(0.55 0.034 277.095);
+    --mocha-600: oklch(0.404 0.032 280.152);
+    --mocha-700: oklch(0.324 0.032 281.978);
+    --mocha-800: oklch(0.243 0.03 283.911);
+    --mocha-900: oklch(0.216 0.025 284.065);
+    --mocha-950: oklch(0.183 0.02 284.204);
+
+    --background: var(--mocha-950);
+    --surface: var(--mocha-900);
+    --card: var(--mocha-800);
+    --inset: color-mix(in oklch, var(--mocha-800), var(--mocha-700) 28%);
+    --foreground: var(--mocha-100);
+    --muted-foreground: var(--mocha-300);
+    --subtle-foreground: var(--mocha-500);
+    --border: var(--mocha-700);
+    --primary: oklch(0.714 0.105 33.097);
+    --radius: 0.5rem;
+
+    --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+* {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: var(--mocha-600) transparent;
+}
+
+html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+    background: color-mix(in oklch, var(--primary), transparent 65%);
+}
+
+:focus-visible {
+    outline: 2px solid color-mix(in oklch, var(--primary), transparent 40%);
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
+/* Page */
+
+.shell {
+    min-height: 100vh;
+    padding: 2.5rem 1.25rem 4rem;
+}
+
+.sheet {
+    max-width: 50rem;
+    margin: 0 auto;
+    padding: 2.75rem 3rem 3.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1.4);
+}
+
+.note-head {
+    margin-bottom: 2rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.note-title {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 650;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--mocha-50);
+    overflow-wrap: anywhere;
+}
+
+.note-meta {
+    margin: 0.6rem 0 0;
+    font-size: 0.8125rem;
+    color: var(--subtle-foreground);
+}
+
+.note-body {
+    overflow-wrap: break-word;
+}
+
+.note-body > :first-child {
+    margin-top: 0;
+}
+
+.note-body > :last-child {
+    margin-bottom: 0;
+}
+
+/* A page that is only a message: a note that is not shared, a wrong address. */
+
+.message {
+    max-width: 30rem;
+    margin: 12vh auto 0;
+    padding: 2.25rem 2.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1.4);
+    text-align: center;
+}
+
+.message-mark {
+    display: block;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: 0 auto 1.25rem;
+    color: var(--primary);
+}
+
+.message h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--mocha-50);
+}
+
+.message p {
+    margin: 0.6rem 0 0;
+    color: var(--muted-foreground);
+    font-size: 0.9375rem;
+}
+
+/* Text */
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    margin: 2em 0 0.6em;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.012em;
+    color: var(--mocha-50);
+    scroll-margin-top: 1.5rem;
+}
+
+.note-body h1 {
+    font-size: 1.6rem;
+}
+
+h2 {
+    font-size: 1.35rem;
+}
+
+h3 {
+    font-size: 1.15rem;
+}
+
+h4 {
+    font-size: 1rem;
+}
+
+h5,
+h6 {
+    font-size: 0.9375rem;
+    color: var(--muted-foreground);
+}
+
+p,
+ul,
+ol,
+dl,
+blockquote,
+pre,
+table,
+figure,
+details {
+    margin: 0 0 1.1em;
+}
+
+a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, var(--primary), transparent 60%);
+    text-underline-offset: 0.18em;
+    transition: text-decoration-color 0.15s;
+}
+
+a:hover {
+    text-decoration-color: currentColor;
+}
+
+a.external-link::after {
+    content: '↗';
+    margin-left: 0.12em;
+    font-size: 0.75em;
+    color: var(--subtle-foreground);
+}
+
+/* A link to a note that does not exist, or to a file that cannot be shared. */
+.no-link {
+    color: var(--muted-foreground);
+    text-decoration: underline dotted var(--subtle-foreground);
+    text-underline-offset: 0.18em;
+}
+
+a.tag {
+    padding: 0.1em 0.55em;
+    background: color-mix(in oklch, var(--primary), transparent 86%);
+    border-radius: 999px;
+    font-size: 0.875em;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+strong,
+b {
+    font-weight: 600;
+    color: var(--mocha-50);
+}
+
+del,
+s {
+    color: var(--subtle-foreground);
+}
+
+mark {
+    padding: 0.05em 0.2em;
+    background: color-mix(in oklch, var(--peach-400), transparent 72%);
+    color: var(--mocha-50);
+    border-radius: 0.2em;
+}
+
+hr {
+    margin: 2.25em 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+sup,
+sub {
+    font-size: 0.75em;
+    line-height: 0;
+}
+
+kbd {
+    padding: 0.1em 0.4em;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: calc(var(--radius) * 0.6);
+    font-family: var(--font-mono);
+    font-size: 0.8125em;
+}
+
+/* Lists */
+
+ul,
+ol {
+    padding-left: 1.6em;
+}
+
+li {
+    margin: 0.2em 0;
+}
+
+li > ul,
+li > ol {
+    margin: 0.2em 0 0.3em;
+}
+
+li::marker {
+    color: var(--subtle-foreground);
+}
+
+ul.contains-task-list {
+    padding-left: 0.25em;
+    list-style: none;
+}
+
+ul.contains-task-list ul.contains-task-list {
+    padding-left: 1.6em;
+}
+
+li.task-list-item {
+    display: block;
+    padding-left: 1.7em;
+    position: relative;
+}
+
+input.task-list-item-checkbox {
+    appearance: none;
+    position: absolute;
+    left: 0;
+    top: 0.32em;
+    width: 1.05em;
+    height: 1.05em;
+    margin: 0;
+    background: var(--card);
+    border: 1px solid var(--mocha-600);
+    border-radius: 0.25em;
+}
+
+input.task-list-item-checkbox:checked {
+    background: var(--primary);
+    border-color: var(--primary);
+}
+
+input.task-list-item-checkbox:checked::after {
+    content: '';
+    position: absolute;
+    left: 0.31em;
+    top: 0.1em;
+    width: 0.28em;
+    height: 0.56em;
+    border: solid var(--mocha-950);
+    border-width: 0 0.14em 0.14em 0;
+    transform: rotate(45deg);
+}
+
+li.task-list-item.is-checked {
+    color: var(--subtle-foreground);
+    text-decoration: line-through;
+    text-decoration-color: var(--mocha-600);
+}
+
+/* Quotes and callouts */
+
+blockquote {
+    padding: 0.1em 0 0.1em 1.1em;
+    border-left: 3px solid var(--mocha-600);
+    color: var(--muted-foreground);
+}
+
+blockquote > :last-child,
+.callout-content > :last-child {
+    margin-bottom: 0;
+}
+
+.callout {
+    --callout: var(--sapphire-400);
+    margin: 0 0 1.1em;
+    padding: 0.85em 1.1em;
+    background: color-mix(in oklch, var(--callout), var(--card) 88%);
+    border: 1px solid color-mix(in oklch, var(--callout), var(--border) 72%);
+    border-radius: var(--radius);
+}
+
+.callout[data-callout='tip'],
+.callout[data-callout='hint'],
+.callout[data-callout='important'],
+.callout[data-callout='success'],
+.callout[data-callout='check'],
+.callout[data-callout='done'] {
+    --callout: var(--green-400);
+}
+
+.callout[data-callout='warning'],
+.callout[data-callout='caution'],
+.callout[data-callout='attention'],
+.callout[data-callout='question'],
+.callout[data-callout='help'],
+.callout[data-callout='faq'] {
+    --callout: var(--peach-400);
+}
+
+.callout[data-callout='danger'],
+.callout[data-callout='error'],
+.callout[data-callout='failure'],
+.callout[data-callout='fail'],
+.callout[data-callout='missing'],
+.callout[data-callout='bug'] {
+    --callout: var(--red-400);
+}
+
+.callout[data-callout='quote'],
+.callout[data-callout='cite'],
+.callout[data-callout='example'],
+.callout[data-callout='abstract'],
+.callout[data-callout='summary'],
+.callout[data-callout='tldr'] {
+    --callout: var(--mocha-300);
+}
+
+.callout-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    font-weight: 600;
+    color: var(--callout);
+    list-style: none;
+}
+
+.callout-title::-webkit-details-marker {
+    display: none;
+}
+
+.callout-icon {
+    display: flex;
+    flex-shrink: 0;
+}
+
+.callout-icon svg {
+    width: 1.1em;
+    height: 1.1em;
+}
+
+.callout-title-inner {
+    flex: 1;
+}
+
+.callout-title-inner strong {
+    color: inherit;
+}
+
+.callout-content {
+    margin-top: 0.55em;
+}
+
+details.callout > summary {
+    cursor: pointer;
+}
+
+details.callout > summary::after {
+    content: '';
+    width: 0.45em;
+    height: 0.45em;
+    margin-right: 0.2em;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+}
+
+details.callout[open] > summary::after {
+    transform: rotate(45deg);
+}
+
+/* Code */
+
+code,
+pre,
+samp {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+}
+
+:not(pre) > code {
+    padding: 0.12em 0.38em;
+    background: var(--inset);
+    border-radius: calc(var(--radius) * 0.6);
+    color: var(--mocha-50);
+}
+
+pre {
+    padding: 0.95em 1.1em;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    overflow-x: auto;
+    tab-size: 4;
+}
+
+pre code {
+    font-size: inherit;
+}
+
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata {
+    color: var(--mocha-500);
+    font-style: italic;
+}
+
+.token.punctuation,
+.token.operator {
+    color: var(--mocha-300);
+}
+
+.token.keyword,
+.token.atrule,
+.token.important,
+.token.selector {
+    color: var(--primary);
+}
+
+.token.string,
+.token.char,
+.token.attr-value,
+.token.inserted {
+    color: var(--green-400);
+}
+
+.token.number,
+.token.boolean,
+.token.constant,
+.token.symbol,
+.token.builtin {
+    color: var(--peach-400);
+}
+
+.token.function,
+.token.class-name,
+.token.attr-name,
+.token.property {
+    color: var(--sapphire-400);
+}
+
+.token.tag,
+.token.deleted,
+.token.regex {
+    color: var(--red-400);
+}
+
+/* Tables */
+
+.table-wrap {
+    margin: 0 0 1.1em;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+}
+
+th,
+td {
+    padding: 0.55em 0.9em;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+}
+
+th {
+    background: var(--card);
+    font-weight: 600;
+    color: var(--mocha-50);
+    white-space: nowrap;
+}
+
+tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+[align='right'] {
+    text-align: right;
+}
+
+[align='center'] {
+    text-align: center;
+}
+
+/* Images, media and embedded notes */
+
+img,
+video,
+svg {
+    max-width: 100%;
+    height: auto;
+}
+
+.note-body img,
+.note-body video {
+    border-radius: calc(var(--radius) * 0.8);
+    vertical-align: middle;
+}
+
+audio {
+    width: 100%;
+}
+
+.markdown-embed {
+    display: block;
+    margin: 0 0 1.1em;
+    padding: 0.2em 0 0.2em 1.1em;
+    border-left: 3px solid var(--primary);
+}
+
+.markdown-embed .markdown-embed-content > div > :first-child {
+    margin-top: 0;
+}
+
+.markdown-embed .markdown-embed-content > div > :last-child {
+    margin-bottom: 0;
+}
+
+.file-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35em 0.8em;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.9375rem;
+    text-decoration: none;
+}
+
+.left-out {
+    color: var(--subtle-foreground);
+    font-style: italic;
+}
+
+/* Diagrams and maths */
+
+.mermaid {
+    margin: 0 0 1.1em;
+    padding: 1em;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    text-align: center;
+    overflow-x: auto;
+
+    --pele-bg: var(--card);
+    --pele-fg: var(--mocha-100);
+    --pele-muted: var(--mocha-300);
+    --pele-line: var(--mocha-400);
+    --pele-surface: var(--mocha-700);
+    --pele-surface-alt: var(--mocha-600);
+    --pele-border: var(--mocha-500);
+    --pele-accent: var(--primary);
+    --pele-font: var(--font-sans);
+    --pele-font-mono: var(--font-mono);
+}
+
+math {
+    font-size: 1.1em;
+}
+
+.math-block {
+    margin: 0 0 1.1em;
+    overflow-x: auto;
+    text-align: center;
+}
+
+.math code {
+    color: var(--muted-foreground);
+}
+
+/* Footnotes */
+
+.footnote-ref a,
+a.footnote-link {
+    text-decoration: none;
+}
+
+.footnotes {
+    margin-top: 2.5em;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+}
+
+.footnotes p {
+    margin-bottom: 0.4em;
+}
+
+:target {
+    scroll-margin-top: 1.5rem;
+}
+
+.footnotes li:target,
+sup:target {
+    background: color-mix(in oklch, var(--primary), transparent 86%);
+    border-radius: 0.25em;
+    box-shadow: 0 0 0 0.3em color-mix(in oklch, var(--primary), transparent 86%);
+}
+
+@media (max-width: 640px) {
+    .shell {
+        padding: 0;
+    }
+
+    .sheet {
+        padding: 1.75rem 1.25rem 2.5rem;
+        border: 0;
+        border-radius: 0;
+        min-height: 100vh;
+    }
+
+    .note-title {
+        font-size: 1.6rem;
+    }
+
+    .message {
+        margin: 0;
+        padding: 3rem 1.5rem;
+        border: 0;
+        border-radius: 0;
+        min-height: 100vh;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+    }
+}
+
+@media print {
+    :root {
+        --background: #fff;
+        --surface: #fff;
+        --card: #f4f4f5;
+        --inset: #ececee;
+        --foreground: #18181b;
+        --muted-foreground: #3f3f46;
+        --subtle-foreground: #71717a;
+        --border: #d4d4d8;
+        --mocha-50: #000;
+        --mocha-600: #a1a1aa;
+    }
+
+    .shell {
+        padding: 0;
+    }
+
+    .sheet {
+        max-width: none;
+        padding: 0;
+        border: 0;
+    }
+}

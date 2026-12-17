@@ -25,6 +25,7 @@ Errors:
 | 401 | `unauthorized` | Token missing, unknown or revoked: sign in again |
 | 401 | `bad_credentials` | Wrong user name or account key |
 | 404 | `not_found` | |
+| 404 | `sharing_off` | The server has no public address for shared notes |
 | 409 | `conflict` | The id already exists |
 | 413 | `too_large` | Upload larger than the server allows |
 | 429 | `rate_limited` | Too many failed sign-ins |
@@ -60,7 +61,7 @@ After five wrong keys for a user name, sign-in for that name is refused for 15 m
 
 | Request | Answer |
 |---|---|
-| `GET /me` | User name, device id, `used_bytes`, `quota_bytes`, `max_file_bytes`, `history_days_max` |
+| `GET /me` | User name, device id, `used_bytes`, `quota_bytes`, `max_file_bytes`, `history_days_max`, `share_url` (`null` when sharing is off) |
 | `GET /devices` | `{ "devices": [{ id, name, created_at, last_seen_at, revoked }], "current": 3 }`. Devices that were signed out are listed with `revoked: true` |
 | `DELETE /devices/{id}` | Signs a device of the same user out. A device may sign itself out |
 
@@ -192,6 +193,74 @@ blob and metadata it just sent, the first push went through.
 
 Restoring is a normal push of the old content on the current base.
 
+## Sharing
+
+A shared note is a public web page. It is not encrypted: the device renders the note to HTML and
+uploads the result. Sharing is on when the server has a public address for it (`share_url` in
+`GET /me` is not `null`), otherwise these requests answer `404 sharing_off`.
+
+| Request | Does |
+|---|---|
+| `GET /vaults/{vault}/shares` | `{ "shares": [share, ...] }` |
+| `POST /vaults/{vault}/shares` | Starts sharing a file. Body `{ "file": id, "link": token }`. Answers the share, with `assets`. Asking again returns the same share |
+| `GET /vaults/{vault}/shares/{file}` | The share of a file, with `assets` |
+| `PUT /vaults/{vault}/shares/{file}/assets/{name}` | Stores a file the page embeds. The body is the raw bytes |
+| `PUT /vaults/{vault}/shares/{file}` | Publishes or replaces the page |
+| `DELETE /vaults/{vault}/shares/{file}` | Stops sharing and takes the page down |
+
+```json
+{
+  "id": "Zk3vT0sV1x8o2Qe5mB7c9A",
+  "file": "…",
+  "link": "…",
+  "version": 4,
+  "digest": "…",
+  "created_at": 1797548958026,
+  "updated_at": 1797549178362,
+  "url": "https://share.example.com/Zk3vT0sV1x8o2Qe5mB7c9A",
+  "assets": ["0f3c…9a.png"]
+}
+```
+
+- `id` is chosen by the server: 16 random bytes in URL-safe base64.
+- `link` is the file's link token (see [FORMAT.md](FORMAT.md)). Links between notes point at it, not
+  at a share id, so they need no rewriting when a note is shared or unshared.
+- `version` is the version of the note the page was made from, 0 while nothing is published. A share
+  with nothing published is not public. It records that the note is meant to be shared, and any
+  device that has the note may publish it.
+- `assets` are the embedded files the share has. A name is 32 lowercase hex characters, a dot and an
+  extension of a picture, sound, video or PDF. Clients use the start of the SHA-256 of the bytes, so
+  a file that is there already need not be uploaded again.
+
+Publishing:
+
+```json
+{ "version": 4, "title": "Garden plan", "html": "<p>…</p>", "assets": ["0f3c…9a.png"], "digest": "…" }
+```
+
+- `html` is a fragment, the server puts the page around it. Inside it, an embedded file is addressed
+  as `<share id>/a/<name>` and another note as `l/<link token>`, both relative.
+- Every name in `assets` must have been uploaded. Embedded files not in the list are removed.
+- `version` lower than the published one is answered with `409`, so a device that was slow to render
+  cannot replace a newer page. The same version is accepted: an embedded note may have changed.
+- `digest` is free for the client, up to 64 letters and digits. It is returned with the share, so a
+  device can tell that a page it would publish is the one that is there.
+
+Deleting a file ends its share. So does deleting the vault.
+
+### The share site
+
+Served on its own port, without sign-in, to anyone. It reads the published files and nothing else.
+
+| Address | Serves |
+|---|---|
+| `/<share id>` | The page |
+| `/<share id>/a/<name>` | An embedded file |
+| `/l/<link token>` | Redirects to the page of the note the token belongs to, or says that the note is not currently shared |
+
+Every answer forbids scripts, frames and forms with a `Content-Security-Policy`, and asks search
+engines not to list it.
+
 ## Live updates
 
 `GET /vaults/{vault}/live` upgrades to a WebSocket. Browsers cannot send headers with a WebSocket, so
@@ -205,6 +274,7 @@ the first message from the client carries the token:
 |---|---|
 | `{ "type": "ready", "seq": 42 }` | Signed in. `seq` is where the vault is now |
 | `{ "type": "change", "seq": 43 }` | The vault changed: pull. `seq` may be `null` if messages were dropped |
+| `{ "type": "shares" }` | The list of shared notes changed: fetch it again |
 | `{ "type": "pong" }` | Answer to `{ "type": "ping" }` from the client |
 | `{ "type": "error", "code": "unauthorized" }` | Followed by the connection closing |
 

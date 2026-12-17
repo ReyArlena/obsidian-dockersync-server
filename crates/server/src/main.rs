@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use dockersync::blobs::BlobStore;
-use dockersync::config::{Config, DataArgs, ServeArgs, db_path};
+use dockersync::config::{Config, DataArgs, ServeArgs, ShareArgs, db_path};
 use dockersync::db::Db;
+use dockersync::share::store::ShareStore;
 use dockersync::util::human_size;
-use dockersync::{admin, check, export, start};
+use dockersync::{admin, check, export, start, start_share_site};
 
 /// Server for the Docker Sync plugin for Obsidian.
 #[derive(Parser)]
@@ -25,6 +26,9 @@ struct Cli {
 enum Command {
     /// Run the server.
     Serve(ServeArgs),
+    /// Serve only the pages of shared notes. Needs nothing but the shares
+    /// folder inside the data folder, and never writes to it.
+    ServeShare(ShareArgs),
     /// Manage users.
     #[command(subcommand)]
     User(UserCommand),
@@ -46,6 +50,11 @@ enum Command {
     Healthcheck {
         #[arg(long, env = "DOCKERSYNC_LISTEN", default_value = "0.0.0.0:8080")]
         listen: SocketAddr,
+        /// Check the share pages instead of the sync API.
+        #[arg(long)]
+        share: bool,
+        #[command(flatten)]
+        share_args: ShareArgs,
     },
 }
 
@@ -91,11 +100,22 @@ enum UserCommand {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Serve(args) => serve(Config::new(&cli.data, &args)),
+        Command::Serve(args) => Config::new(&cli.data, &args).and_then(serve),
+        Command::ServeShare(args) => serve_share(&cli.data, &args),
         Command::User(command) => user(&cli.data, command),
         Command::Export { user, vault, out } => export_vault(&cli.data, &user, &vault, &out),
         Command::Check => check_data(&cli.data),
-        Command::Healthcheck { listen } => healthcheck(listen),
+        Command::Healthcheck {
+            listen,
+            share,
+            share_args,
+        } => {
+            if share {
+                healthcheck(share_args.share_listen, "/_/health")
+            } else {
+                healthcheck(listen, "/api/v1/info")
+            }
+        }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -106,20 +126,42 @@ fn main() -> ExitCode {
     }
 }
 
-fn serve(config: Config) -> Result<(), String> {
+fn runtime() -> Result<tokio::runtime::Runtime, String> {
     let level = std::env::var("DOCKERSYNC_LOG").unwrap_or_else(|_| "info".into());
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::new(level))
+        // The log of a container is a file, not a terminal.
+        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
-
-    let runtime = tokio::runtime::Builder::new_multi_thread()
+    tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
-        .map_err(|e| e.to_string())?;
-    runtime.block_on(async {
+        .map_err(|e| e.to_string())
+}
+
+fn serve(config: Config) -> Result<(), String> {
+    runtime()?.block_on(async {
+        let share_url = config.share_url.clone();
         let running = start(config, shutdown_signal()).await.map_err(|e| e.to_string())?;
         tracing::info!("dockersync {} listening on {}", env!("CARGO_PKG_VERSION"), running.addr);
+        match (running.share_addr, share_url) {
+            (Some(addr), Some(url)) => tracing::info!("shared notes on {addr}, public at {url}"),
+            _ => tracing::info!("sharing is off: DOCKERSYNC_SHARE_URL is not set"),
+        }
         running.wait().await.map_err(|e| e.to_string())
+    })
+}
+
+fn serve_share(data: &DataArgs, args: &ShareArgs) -> Result<(), String> {
+    runtime()?.block_on(async {
+        let (addr, task) = start_share_site(&data.data_dir, args.share_listen, shutdown_signal())
+            .await
+            .map_err(|e| e.to_string())?;
+        tracing::info!(
+            "dockersync {} serving shared notes on {addr}",
+            env!("CARGO_PKG_VERSION")
+        );
+        task.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
     })
 }
 
@@ -168,7 +210,8 @@ fn user(data: &DataArgs, command: UserCommand) -> Result<(), String> {
             if !yes && !confirm(&format!("Delete user {name} with all vaults and files? [y/N] ")) {
                 return Err("cancelled".into());
             }
-            let vaults = admin::remove_user(&db, &blobs, &name).map_err(text)?;
+            let shares = ShareStore::new(&data.data_dir);
+            let vaults = admin::remove_user(&db, &blobs, &shares, &name).map_err(text)?;
             println!("Deleted user {name} and {vaults} vaults.");
         }
         UserCommand::ResetKey { name } => {
@@ -258,13 +301,13 @@ fn confirm(question: &str) -> bool {
 }
 
 /// A plain HTTP request to the server in this container.
-fn healthcheck(listen: SocketAddr) -> Result<(), String> {
+fn healthcheck(listen: SocketAddr, path: &str) -> Result<(), String> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, listen.port()));
     let timeout = Duration::from_secs(3);
     let mut stream = TcpStream::connect_timeout(&addr, timeout).map_err(|e| e.to_string())?;
     stream.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
     stream
-        .write_all(b"GET /api/v1/info HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        .write_all(format!("GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n").as_bytes())
         .map_err(|e| e.to_string())?;
     let mut response = String::new();
     let _ = stream.read_to_string(&mut response);

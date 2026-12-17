@@ -123,10 +123,13 @@ pub async fn delete(
 ) -> ApiResult<Json<Value>> {
     check_vault_id(&vault)?;
     let id = vault.clone();
-    state
+    let shares = state
         .db
         .run(move |conn| store::delete_vault(conn, session.user.id, &id))
         .await?;
+    for share in &shares {
+        state.shares.remove(&share.id, &share.link).await?;
+    }
     let blobs = state.blobs.clone();
     let id = vault.clone();
     tokio::task::spawn_blocking(move || blobs.remove_vault(&id))

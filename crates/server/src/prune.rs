@@ -31,6 +31,8 @@ const MIN_BASE_DAYS: i64 = 7;
 pub struct Report {
     pub versions: usize,
     pub blobs: usize,
+    /// Folders and links in the shares folder that belonged to no share.
+    pub shares: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -175,7 +177,13 @@ pub async fn run(state: &AppState, now: i64) -> ApiResult<Report> {
         .run(move |conn| {
             let versions = prune_versions(conn, now)?;
             let blobs = prune_blobs(conn, &worker, now)?;
-            Ok(Report { versions, blobs })
+            // Still holding the database, so no share is created in between.
+            let shares = worker.shares.sweep(&crate::store::all_shares(conn)?)?;
+            Ok(Report {
+                versions,
+                blobs,
+                shares,
+            })
         })
         .await
 }
@@ -190,9 +198,10 @@ pub async fn run_forever(state: AppState) {
         match run(&state, crate::util::now_ms()).await {
             Ok(report) if report != Report::default() => {
                 tracing::info!(
-                    "pruned {} old versions and {} unused blobs",
+                    "pruned {} old versions, {} unused blobs and {} leftover share files",
                     report.versions,
-                    report.blobs
+                    report.blobs,
+                    report.shares
                 );
             }
             Ok(_) => {}

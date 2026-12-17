@@ -95,6 +95,7 @@ async fn run(mut socket: WebSocket, state: AppState, vault_id: String) -> Result
         tokio::select! {
             event = events.recv() => match event {
                 Ok(Event::Change { seq }) => send(&mut socket, json!({ "type": "change", "seq": seq })).await?,
+                Ok(Event::Shares) => send(&mut socket, json!({ "type": "shares" })).await?,
                 // Too slow to keep up: the newest state is all that matters.
                 Err(RecvError::Lagged(_)) => send(&mut socket, json!({ "type": "change", "seq": null })).await?,
                 Err(RecvError::Closed) => return Ok(()),

@@ -9,6 +9,7 @@ Work in progress. There is no release yet.
 - End-to-end encrypted: the server stores ciphertext and never sees your notes, file names or keys.
 - Several users, each with any number of vaults.
 - Keeps old versions of every file, 30 days by default.
+- Optional: share single notes as public web pages, served on a port of their own.
 
 ## Setup
 
@@ -35,6 +36,7 @@ Set these under `environment` in `compose.yaml`.
 | `DOCKERSYNC_HISTORY_DAYS` | `30` | Days of history a new vault keeps |
 | `DOCKERSYNC_HISTORY_DAYS_MAX` | `365` | Most days of history a vault owner may choose |
 | `DOCKERSYNC_MAX_FILE_MB` | `200` | Largest file, in MiB |
+| `DOCKERSYNC_SHARE_URL` | not set | Public address of shared notes. Sharing is off without it |
 | `DOCKERSYNC_LOG` | `info` | Log level: `error`, `warn`, `info`, `debug` |
 
 ### Users
@@ -55,6 +57,42 @@ A user has two secrets with different jobs:
 - The **account key** comes from whoever runs the server and lets a device sign in.
 - The **vault passphrase** is made by the plugin and protects the contents. It never reaches the server,
   so the person running the server cannot read another user's notes.
+
+### Sharing notes
+
+The plugin can publish a note as a web page that anyone with the link can read. This is the one thing
+that is not encrypted: the device renders the note and uploads the page, so the server holds it in
+plain form, like any web page. Notes that are not shared stay encrypted as before.
+
+Sharing is off until you give the server its public address:
+
+```yaml
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    environment:
+      DOCKERSYNC_SHARE_URL: "https://share.example.com"
+```
+
+Shared notes are served on port 8081 and nothing else is: the sync API is not reachable through it.
+So the two ports can be exposed differently. A common setup with a Cloudflare Tunnel:
+
+| Public address | Leads to | For |
+|---|---|---|
+| `share.example.com` | `http://dockersync:8081` | Anyone with a link |
+| `sync.example.com` | `http://dockersync:8080` | Your devices. Or leave this one out and reach port 8080 over your home network or a VPN |
+
+About the pages:
+
+- A link is long and random, and pages ask search engines not to list them.
+- Pages run no scripts and load nothing from other sites, except pictures a note itself links to.
+- Links between notes work when both are shared. A link to a note that is not shared leads to a
+  page that says so.
+- Unsharing a note, or deleting it, takes the page down.
+
+[`compose.hardened.yaml`](compose.hardened.yaml) runs the share pages in a second container that has
+only the folder of published pages, read-only. Use it if the share address is open to the internet
+and you want a fault in the public side to have nothing else within reach.
 
 ### Moving to another machine
 
@@ -88,10 +126,13 @@ This asks for the vault's passphrase and writes the decrypted files to `data/exp
 cargo test
 
 mkdir -p dev-data
-docker compose -f compose.dev.yaml up --build -d    # http://127.0.0.1:8470
+docker compose -f compose.dev.yaml up --build -d    # sync on http://127.0.0.1:8470, shares on :8471
 docker compose -f compose.dev.yaml down
 ```
 
 ## License
 
 [MIT](LICENSE)
+
+The share pages use the Geist typefaces, which come with the server under the
+[SIL Open Font License](crates/server/assets/share/fonts/OFL.txt).

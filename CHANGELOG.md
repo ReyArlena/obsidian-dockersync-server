@@ -19,3 +19,13 @@ All notable changes to the Docker Sync server are documented here. The format fo
 - `dockersync export` decrypts a vault to a plain folder without Obsidian.
 - `dockersync check` verifies that every stored file is present and undamaged.
 - Docker image for `linux/amd64` and `linux/arm64`, with `compose.yaml` as a starting point.
+- The device list includes devices that were signed out, so the history of a file can name them.
+- Sharing: a note can be published as a public page. Pages are served on a port of their own
+  (8081) that has no access to the sync API, and only once `DOCKERSYNC_SHARE_URL` is set.
+  `dockersync serve-share` and `compose.hardened.yaml` run that side in a container with nothing
+  but the published pages.
+- Links between shared notes, with a page for links to notes that are not shared.
+
+### Fixed
+
+- Container logs no longer contain terminal colour codes.

@@ -27,6 +27,8 @@ pub fn config(dir: &TempDir) -> Config {
         max_file_bytes: 1024 * 1024,
         history_days: 30,
         history_days_max: 365,
+        share_listen: "127.0.0.1:0".parse().unwrap(),
+        share_url: Some("https://share.test".into()),
     }
 }
 
@@ -54,6 +56,11 @@ impl TestServer {
 
     pub fn url(&self, path: &str) -> String {
         format!("http://{}/api/v1{path}", self.addr)
+    }
+
+    /// Address of a page on the share site.
+    pub fn share_url(&self, path: &str) -> String {
+        format!("http://{}{path}", self.running.share_addr.expect("sharing is on"))
     }
 
     pub fn ws_url(&self, vault: &str) -> String {

@@ -22,6 +22,8 @@ pub enum ApiError {
     TooLarge,
     #[error("the storage limit of this account is reached")]
     QuotaExceeded,
+    #[error("sharing is not set up on this server")]
+    SharingOff,
     #[error("internal error")]
     Internal(String),
 }
@@ -35,7 +37,7 @@ impl ApiError {
         match self {
             Self::Unauthorized | Self::BadCredentials => StatusCode::UNAUTHORIZED,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::NotFound(_) => StatusCode::NOT_FOUND,
+            Self::NotFound(_) | Self::SharingOff => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
@@ -54,6 +56,7 @@ impl ApiError {
             Self::Conflict(_) => "conflict",
             Self::TooLarge => "too_large",
             Self::QuotaExceeded => "quota_exceeded",
+            Self::SharingOff => "sharing_off",
             Self::Internal(_) => "internal",
         }
     }

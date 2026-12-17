@@ -15,7 +15,9 @@ services:
     user: "1000:1000"
     ports:
       - "127.0.0.1:8470:8080"
+      - "127.0.0.1:8471:8081"
     volumes:
       - ./dev-data:/data
     environment:
       DOCKERSYNC_LOG: "debug"
+      DOCKERSYNC_SHARE_URL: "http://127.0.0.1:8471"

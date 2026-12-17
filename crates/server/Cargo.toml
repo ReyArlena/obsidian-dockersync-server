@@ -24,7 +24,8 @@ sha2 = "0.11.3"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "sync", "time", "io-util"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
-tower-http = { version = "0.7.1", features = ["cors", "trace", "set-header", "limit"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["cors", "fs", "trace", "set-header", "limit"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 

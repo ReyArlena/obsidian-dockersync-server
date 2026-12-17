@@ -68,6 +68,7 @@ pub async fn me(State(state): State<AppState>, Auth(session): Auth) -> ApiResult
         "quota_bytes": session.user.quota_bytes,
         "max_file_bytes": state.config.max_file_bytes,
         "history_days_max": state.config.history_days_max,
+        "share_url": state.config.share_url,
     })))
 }
 

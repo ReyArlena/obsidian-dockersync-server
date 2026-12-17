@@ -4,6 +4,7 @@
 use crate::blobs::BlobStore;
 use crate::db::Db;
 use crate::error::{ApiError, ApiResult};
+use crate::share::store::ShareStore;
 use crate::store::{self, Device, User, UserSummary};
 use crate::util::{new_secret, sha256_hex};
 
@@ -42,14 +43,17 @@ pub fn list_users(db: &Db) -> ApiResult<Vec<UserSummary>> {
     db.run_blocking(|conn| store::list_users(conn))
 }
 
-/// Removes a user with all vaults, devices and stored files.
-pub fn remove_user(db: &Db, blobs: &BlobStore, name: &str) -> ApiResult<usize> {
+/// Removes a user with all vaults, devices, stored files and shared pages.
+pub fn remove_user(db: &Db, blobs: &BlobStore, shares: &ShareStore, name: &str) -> ApiResult<usize> {
     let user = user(db, name)?;
-    let vaults = db.run_blocking(|conn| store::delete_user(conn, user.id))?;
-    for vault in &vaults {
+    let left = db.run_blocking(|conn| store::delete_user(conn, user.id))?;
+    for share in &left.shares {
+        shares.remove_blocking(&share.id, &share.link)?;
+    }
+    for vault in &left.vaults {
         blobs.remove_vault(vault)?;
     }
-    Ok(vaults.len())
+    Ok(left.vaults.len())
 }
 
 pub fn list_devices(db: &Db, name: &str) -> ApiResult<Vec<Device>> {

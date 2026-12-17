@@ -5,6 +5,7 @@ mod blobs;
 mod devices;
 mod files;
 mod live;
+mod shares;
 mod vaults;
 
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use crate::config::Config;
 use crate::db::Db;
 use crate::hub::Hub;
 use crate::limiter::Limiter;
+use crate::share::store::ShareStore;
 
 pub use auth::Auth;
 
@@ -35,6 +37,7 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub db: Db,
     pub blobs: BlobStore,
+    pub shares: ShareStore,
     pub hub: Hub,
     pub limiter: Arc<Limiter>,
 }
@@ -42,10 +45,12 @@ pub struct AppState {
 impl AppState {
     pub fn new(config: Config, db: Db) -> Self {
         let blobs = BlobStore::new(&config.data_dir);
+        let shares = ShareStore::new(&config.data_dir);
         Self {
             config: Arc::new(config),
             db,
             blobs,
+            shares,
             hub: Hub::default(),
             limiter: Arc::default(),
         }
@@ -82,11 +87,20 @@ pub fn router(state: AppState) -> Router {
         .route("/vaults/{vault}/files/{file}/versions", get(files::versions))
         .route("/vaults/{vault}/blobs/{hash}", get(blobs::download))
         .route("/vaults/{vault}/live", get(live::connect))
+        .route("/vaults/{vault}/shares", get(shares::list).post(shares::create))
+        .route(
+            "/vaults/{vault}/shares/{file}",
+            get(shares::show).put(shares::publish).delete(shares::remove),
+        )
         .layer(DefaultBodyLimit::max(MAX_JSON_BYTES))
         // Uploads are streamed to disk and limited there.
         .route(
             "/vaults/{vault}/blobs",
             post(blobs::upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/vaults/{vault}/shares/{file}/assets/{name}",
+            axum::routing::put(shares::upload_asset).layer(DefaultBodyLimit::disable()),
         );
 
     Router::new().nest("/api/v1", api).layer(cors).with_state(state)

@@ -54,7 +54,14 @@ async fn old_versions_and_their_blobs_are_removed() {
     age_version(&server, &vault, &file, 3, 2 * DAY);
 
     let report = prune::run(&server.running.state, now_ms()).await.unwrap();
-    assert_eq!(report, prune::Report { versions: 1, blobs: 1 });
+    assert_eq!(
+        report,
+        prune::Report {
+            versions: 1,
+            blobs: 1,
+            shares: 0
+        }
+    );
     assert_eq!(kept_versions(&device, &vault, &file).await, [3, 2]);
     for (content, status) in [
         ("one", StatusCode::NOT_FOUND),

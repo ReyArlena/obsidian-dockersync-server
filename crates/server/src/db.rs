@@ -5,7 +5,10 @@ use rusqlite::Connection;
 
 use crate::error::{ApiError, ApiResult};
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/001_initial.sql"),
+    include_str!("../migrations/002_shares.sql"),
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {

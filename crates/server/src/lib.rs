@@ -11,11 +11,13 @@ pub mod export;
 pub mod hub;
 pub mod limiter;
 pub mod prune;
+pub mod share;
 pub mod store;
 pub mod util;
 
 use std::future::Future;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use tokio::net::TcpListener;
 
@@ -38,6 +40,8 @@ pub struct Running {
     /// Where the sync API listens. Differs from the configuration when that
     /// asked for port 0.
     pub addr: SocketAddr,
+    /// Where the share pages are served, if sharing is on.
+    pub share_addr: Option<SocketAddr>,
     pub state: AppState,
     task: tokio::task::JoinHandle<std::io::Result<()>>,
 }
@@ -49,21 +53,71 @@ impl Running {
     }
 }
 
+async fn bind(addr: SocketAddr) -> Result<TcpListener, StartError> {
+    TcpListener::bind(addr).await.map_err(|e| StartError::Bind(addr, e))
+}
+
 /// Opens the database and starts serving. Stops when `shutdown` completes.
 pub async fn start(config: Config, shutdown: impl Future<Output = ()> + Send + 'static) -> Result<Running, StartError> {
     std::fs::create_dir_all(&config.data_dir)?;
     let db = Db::open(&config.db_path())?;
-    let listener = TcpListener::bind(config.listen)
-        .await
-        .map_err(|e| StartError::Bind(config.listen, e))?;
+    let listener = bind(config.listen).await?;
     let addr = listener.local_addr()?;
+    // The share pages get their own port, so that no address or header can
+    // lead a visitor of a public page to the sync API.
+    let share_listener = match config.share_url {
+        Some(_) => {
+            std::fs::create_dir_all(share::shares_dir(&config.data_dir))?;
+            Some(bind(config.share_listen).await?)
+        }
+        None => None,
+    };
+    let share_addr = share_listener.as_ref().map(TcpListener::local_addr).transpose()?;
+    let share_site = share::site::router(share::shares_dir(&config.data_dir));
+
     let state = AppState::new(config, db);
     let app = api::router(state.clone());
     let pruning = tokio::spawn(prune::run_forever(state.clone()));
-    let task = tokio::spawn(async move {
-        let result = axum::serve(listener, app).with_graceful_shutdown(shutdown).await;
-        pruning.abort();
-        result
+    let stop = Arc::new(tokio::sync::Notify::new());
+    let task = tokio::spawn({
+        let stop = stop.clone();
+        async move {
+            let sharing = share_listener.map(|listener| {
+                let stop = stop.clone();
+                tokio::spawn(async move {
+                    axum::serve(listener, share_site)
+                        .with_graceful_shutdown(async move { stop.notified().await })
+                        .await
+                })
+            });
+            let result = axum::serve(listener, app).with_graceful_shutdown(shutdown).await;
+            pruning.abort();
+            stop.notify_one();
+            if let Some(sharing) = sharing {
+                let _ = sharing.await;
+            }
+            result
+        }
     });
-    Ok(Running { addr, state, task })
+    Ok(Running {
+        addr,
+        share_addr,
+        state,
+        task,
+    })
+}
+
+/// Serves only the share pages, from the shares folder under `data_dir`.
+/// Opens nothing else: no database, no encrypted files. For a container
+/// that has only that folder, read-only.
+pub async fn start_share_site(
+    data_dir: &std::path::Path,
+    listen: SocketAddr,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> Result<(SocketAddr, tokio::task::JoinHandle<std::io::Result<()>>), StartError> {
+    let listener = bind(listen).await?;
+    let addr = listener.local_addr()?;
+    let site = share::site::router(share::shares_dir(data_dir));
+    let task = tokio::spawn(async move { axum::serve(listener, site).with_graceful_shutdown(shutdown).await });
+    Ok((addr, task))
 }

@@ -193,7 +193,10 @@ async fn removing_a_user_removes_their_files() {
     assert!(on_disk.exists());
 
     let state = &server.running.state;
-    assert_eq!(admin::remove_user(&state.db, &state.blobs, "rey").unwrap(), 1);
+    assert_eq!(
+        admin::remove_user(&state.db, &state.blobs, &state.shares, "rey").unwrap(),
+        1
+    );
     assert!(!on_disk.exists());
     assert_eq!(rey.get("/me").await.status(), StatusCode::UNAUTHORIZED);
     assert!(admin::list_users(&state.db).unwrap().is_empty());

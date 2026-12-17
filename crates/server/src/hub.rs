@@ -9,6 +9,8 @@ use tokio::sync::broadcast;
 pub enum Event {
     /// Files changed, the vault is now at this sequence number.
     Change { seq: i64 },
+    /// The list of shared notes changed.
+    Shares,
 }
 
 #[derive(Clone, Default)]

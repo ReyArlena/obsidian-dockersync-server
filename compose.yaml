@@ -14,7 +14,10 @@ services:
     # The user that owns ./data on the host, as "uid:gid" (see `id`).
     user: "1000:1000"
     ports:
+      # The sync API, for your own devices.
       - "8080:8080"
+      # Shared notes, for anyone with a link. Only open when sharing is on.
+      # - "8081:8081"
     volumes:
       - ./data:/data
     environment:
@@ -23,3 +26,5 @@ services:
       DOCKERSYNC_HISTORY_DAYS_MAX: "365"
       # Largest file in MiB.
       DOCKERSYNC_MAX_FILE_MB: "200"
+      # Switches sharing on: the public address that leads to port 8081.
+      # DOCKERSYNC_SHARE_URL: "https://share.example.com"

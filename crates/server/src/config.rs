@@ -28,6 +28,21 @@ pub struct ServeArgs {
     /// Most days of history a vault owner may ask for.
     #[arg(long, env = "DOCKERSYNC_HISTORY_DAYS_MAX", default_value_t = 365)]
     pub history_days_max: u32,
+
+    /// Public address of the share pages, for example https://share.example.com.
+    /// Sharing is off, and the share port closed, while this is not set.
+    #[arg(long, env = "DOCKERSYNC_SHARE_URL")]
+    pub share_url: Option<String>,
+
+    #[command(flatten)]
+    pub share: ShareArgs,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct ShareArgs {
+    /// Address the share pages are served on.
+    #[arg(long, env = "DOCKERSYNC_SHARE_LISTEN", default_value = "0.0.0.0:8081")]
+    pub share_listen: SocketAddr,
 }
 
 #[derive(Debug, Clone)]
@@ -37,18 +52,35 @@ pub struct Config {
     pub max_file_bytes: u64,
     pub history_days: u32,
     pub history_days_max: u32,
+    pub share_listen: SocketAddr,
+    /// Public address of the share pages, without a slash at the end. None
+    /// means sharing is off.
+    pub share_url: Option<String>,
 }
 
 impl Config {
-    pub fn new(data: &DataArgs, serve: &ServeArgs) -> Self {
+    pub fn new(data: &DataArgs, serve: &ServeArgs) -> Result<Self, String> {
         let history_days_max = serve.history_days_max.max(1);
-        Self {
+        let share_url = match serve.share_url.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(url) if url.starts_with("https://") || url.starts_with("http://") => {
+                Some(url.trim_end_matches('/').to_owned())
+            }
+            Some(url) => {
+                return Err(format!(
+                    "the share address must start with https:// or http://, got {url}"
+                ));
+            }
+        };
+        Ok(Self {
             data_dir: data.data_dir.clone(),
             listen: serve.listen,
             max_file_bytes: serve.max_file_mb.max(1) * 1024 * 1024,
             history_days: serve.history_days.min(history_days_max),
             history_days_max,
-        }
+            share_listen: serve.share.share_listen,
+            share_url,
+        })
     }
 
     pub fn db_path(&self) -> PathBuf {

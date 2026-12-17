@@ -57,7 +57,7 @@ pub async fn batch(
         return Err(ApiError::bad(format!("at most {MAX_BATCH} changes per request")));
     }
     let vault_id = vault.clone();
-    let (results, seq) = state
+    let (results, seq, unshared) = state
         .db
         .run(move |conn| {
             store::find_vault(conn, session.user.id, &vault_id)?;
@@ -66,14 +66,28 @@ pub async fn batch(
             for change in &body.changes {
                 results.push(store::apply_change(&tx, &vault_id, session.device_id, change)?);
             }
+            let unshared = if body.changes.iter().any(|change| change.deleted) {
+                store::drop_shares_of_deleted(&tx, &vault_id)?
+            } else {
+                Vec::new()
+            };
             let seq: i64 = tx.query_row("SELECT seq FROM vaults WHERE id = ?1", [&vault_id], |row| row.get(0))?;
             tx.commit()?;
-            Ok((results, seq))
+            Ok((results, seq, unshared))
         })
         .await?;
 
     if results.iter().any(|outcome| matches!(outcome, Outcome::Ok { .. })) {
         state.hub.publish(&vault, Event::Change { seq });
+    }
+    // A deleted note is no longer public.
+    for share in &unshared {
+        if let Err(error) = state.shares.remove(&share.id, &share.link).await {
+            tracing::error!(share = %share.id, "could not take down a shared page: {error}");
+        }
+    }
+    if !unshared.is_empty() {
+        state.hub.publish(&vault, Event::Shares);
     }
     Ok(Json(json!({ "results": results, "seq": seq })))
 }
