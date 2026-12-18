@@ -190,6 +190,75 @@ async fn two_live_files_cannot_share_a_path() {
 }
 
 #[tokio::test]
+async fn files_can_trade_paths_in_one_batch() {
+    let server = TestServer::start().await;
+    let device = server.user_with_device("rey").await;
+    let vault = id('a');
+    device.create_vault(&vault).await;
+    let blob = device.upload(&vault, b"text").await;
+    let (sender, vault_id) = (&device, &vault);
+    let batch = |changes: Vec<Value>| async move {
+        let response = sender
+            .post(&format!("/vaults/{vault_id}/batch"), json!({ "changes": changes }))
+            .await;
+        let body: Value = response.json().await.unwrap();
+        assert!(body["results"].is_array(), "{body}");
+        body["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|result| result["status"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let at = |file: char, base: i64, path: char| change(&id(file), base, &tag(path), &blob, 4);
+    assert_eq!(
+        batch(vec![at('1', 0, 'a'), at('2', 0, 'b'), at('3', 0, 'c'), at('4', 0, 'd')]).await,
+        ["ok", "ok", "ok", "ok"]
+    );
+
+    // Two notes swap names: neither could go first.
+    assert_eq!(batch(vec![at('1', 1, 'b'), at('2', 1, 'a')]).await, ["ok", "ok"]);
+    // Three go round. A fourth that wants one of those paths too does not get it.
+    assert_eq!(
+        batch(vec![at('1', 2, 'a'), at('2', 2, 'c'), at('3', 1, 'b'), at('4', 1, 'b')]).await,
+        ["ok", "ok", "ok", "path_taken"]
+    );
+    // A path that comes free further down the list is no obstacle either.
+    assert_eq!(batch(vec![at('4', 1, 'e'), at('1', 3, 'd')]).await, ["ok", "ok"]);
+    assert_eq!(batch(vec![at('2', 3, 'a'), at('1', 4, 'f')]).await, ["ok", "ok"]);
+
+    // Where the files are now: 1 at f, 2 at a, 3 at b, 4 at e.
+    // A trade is not a way for two files to end up at one path: the first that asked gets it.
+    assert_eq!(
+        batch(vec![at('3', 2, 'a'), at('4', 2, 'a'), at('2', 4, 'b')]).await,
+        ["ok", "path_taken", "ok"]
+    );
+    // Nor is half a trade accepted when the other half is out of date.
+    assert_eq!(
+        batch(vec![at('3', 3, 'b'), at('2', 4, 'a')]).await,
+        ["path_taken", "conflict"]
+    );
+    // Nothing of the refused batches was kept.
+    let listed = device.get_json(&format!("/vaults/{vault}/changes?since=0")).await;
+    let mut versions: Vec<(String, i64)> = listed["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| {
+            (
+                record["id"].as_str().unwrap()[..1].to_owned(),
+                record["version"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    versions.sort();
+    assert_eq!(
+        versions,
+        [("1".into(), 5), ("2".into(), 5), ("3".into(), 3), ("4".into(), 2)]
+    );
+}
+
+#[tokio::test]
 async fn delete_loses_against_an_edit_it_has_not_seen() {
     let server = TestServer::start().await;
     let device = server.user_with_device("rey").await;

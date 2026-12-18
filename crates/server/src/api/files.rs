@@ -45,7 +45,8 @@ pub struct Batch {
     changes: Vec<Change>,
 }
 
-/// Applies a list of changes. Each one is accepted or rejected on its own.
+/// Applies a list of changes. Each one is accepted or rejected on its own,
+/// except that files which trade paths are accepted together.
 pub async fn batch(
     State(state): State<AppState>,
     Auth(session): Auth,
@@ -61,11 +62,8 @@ pub async fn batch(
         .db
         .run(move |conn| {
             store::find_vault(conn, session.user.id, &vault_id)?;
-            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let mut results = Vec::with_capacity(body.changes.len());
-            for change in &body.changes {
-                results.push(store::apply_change(&tx, &vault_id, session.device_id, change)?);
-            }
+            let mut tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let results = store::apply_batch(&mut tx, &vault_id, session.device_id, &body.changes)?;
             let unshared = if body.changes.iter().any(|change| change.deleted) {
                 store::drop_shares_of_deleted(&tx, &vault_id)?
             } else {

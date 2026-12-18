@@ -166,7 +166,9 @@ size and storage limits as a plain upload. An upload that is not finished within
 ```
 
 At most 500 changes. `base_version` is the version the client last saw, or 0 for a file that is new.
-Each change is accepted or rejected on its own:
+Each change is accepted or rejected on its own, in the order given, with one allowance for paths: a
+path counts as free when the file that has it leaves it somewhere in the same request. So files may
+take each other's paths, as two notes do that swap names, provided their changes arrive together.
 
 ```json
 {

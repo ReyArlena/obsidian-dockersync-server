@@ -460,8 +460,88 @@ fn validate(change: &Change) -> Result<(), String> {
     }
 }
 
+/// Applies a list of changes inside the caller's transaction. Each one is
+/// accepted or rejected on its own, in order, with one exception: files that
+/// take each other's paths (two notes that swap names) are accepted together,
+/// since no order would let them through one by one.
+pub fn apply_batch(
+    tx: &mut Transaction,
+    vault_id: &str,
+    device_id: i64,
+    changes: &[Change],
+) -> ApiResult<Vec<Outcome>> {
+    let mut results = Vec::with_capacity(changes.len());
+    for change in changes {
+        results.push(apply_change(tx, vault_id, device_id, change)?);
+    }
+
+    let blocked = |results: &[Outcome]| -> Vec<usize> {
+        (0..results.len())
+            .filter(|&index| matches!(results[index], Outcome::PathTaken { .. }))
+            .collect()
+    };
+    // A path may have come free further down the list.
+    loop {
+        let mut progress = false;
+        for index in blocked(&results) {
+            let outcome = apply_change(tx, vault_id, device_id, &changes[index])?;
+            progress |= matches!(outcome, Outcome::Ok { .. });
+            results[index] = outcome;
+        }
+        if !progress {
+            break;
+        }
+    }
+
+    // What is left and waits only for others that wait: those trade paths.
+    let mut ring = blocked(&results);
+    loop {
+        // Whoever waits for a file outside the ring is not part of a trade.
+        loop {
+            let ids: Vec<&str> = ring.iter().map(|&index| changes[index].id.as_str()).collect();
+            let before = ring.len();
+            ring.retain(|&index| match &results[index] {
+                Outcome::PathTaken { other, .. } => ids.contains(&other.id.as_str()),
+                _ => false,
+            });
+            if ring.len() == before {
+                break;
+            }
+        }
+        if ring.len() < 2 {
+            return Ok(results);
+        }
+
+        let together = tx.savepoint()?;
+        // The index allows one live file per path at any moment, so they all
+        // step off their paths first.
+        for &index in &ring {
+            together.execute(
+                "UPDATE files SET path_tag = 'moving ' || id WHERE vault_id = ?1 AND id = ?2",
+                [vault_id, changes[index].id.as_str()],
+            )?;
+        }
+        let mut outcomes = Vec::with_capacity(ring.len());
+        for &index in &ring {
+            outcomes.push(apply_change(&together, vault_id, device_id, &changes[index])?);
+        }
+        // All of them or none. One that finds its path taken even so was
+        // not trading: the others try again without it.
+        if outcomes.iter().all(|outcome| matches!(outcome, Outcome::Ok { .. })) {
+            together.commit()?;
+            for (&index, outcome) in ring.iter().zip(outcomes) {
+                results[index] = outcome;
+            }
+            return Ok(results);
+        }
+        drop(together);
+        let mut outcomes = outcomes.iter();
+        ring.retain(|_| matches!(outcomes.next(), Some(Outcome::Ok { .. })));
+    }
+}
+
 /// Applies one change inside the caller's transaction.
-pub fn apply_change(tx: &Transaction, vault_id: &str, device_id: i64, change: &Change) -> ApiResult<Outcome> {
+pub fn apply_change(tx: &Connection, vault_id: &str, device_id: i64, change: &Change) -> ApiResult<Outcome> {
     let id = change.id.clone();
     if let Err(message) = validate(change) {
         return Ok(Outcome::Invalid { id, message });
