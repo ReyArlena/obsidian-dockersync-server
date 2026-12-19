@@ -40,6 +40,7 @@ Set these under `environment` in `compose.yaml`.
 | `DOCKERSYNC_HISTORY_DAYS_MAX` | `365` | Most days of history a vault owner may choose |
 | `DOCKERSYNC_MAX_FILE_MB` | `200` | Largest file, in MiB |
 | `DOCKERSYNC_SHARE_URL` | not set | Public address of shared notes. Sharing is off without it |
+| `DOCKERSYNC_MAX_CONNECTIONS` | `256` | Most connections open at once, on each port |
 | `DOCKERSYNC_LOG` | `info` | Log level: `error`, `warn`, `info`, `debug` |
 
 ### Users
@@ -60,6 +61,27 @@ A user has two secrets with different jobs:
 - The **account key** comes from whoever runs the server and lets a device sign in.
 - The **vault passphrase** is made by the plugin and protects the contents. It never reaches the server,
   so the person running the server cannot read another user's notes.
+
+### On the internet
+
+The server is meant to be reachable from outside, behind a proxy or tunnel that adds HTTPS. What it
+does about strangers itself:
+
+- **Slow and silent connections.** A connection has a minute to send its request, a minute to get
+  it answered, and is closed after a minute of not being used. An upload may take as long as the
+  file needs, but is given up after a minute in which nothing arrives. Each port serves 256
+  connections at once and makes further ones wait.
+
+What it leaves to the proxy in front:
+
+- **HTTPS.** Without it, device tokens cross the network readable.
+- **Floods.** The limits above keep the server standing and let it recover, but somebody who keeps
+  opening connections can still crowd out your devices while they do. The server sees every visitor
+  that comes through a proxy as that proxy, so it cannot tell one from another. Cloudflare, or a
+  rate limit in your reverse proxy, can.
+
+If only you use the server, the quietest setup is not to publish port 8080 at all and reach it over
+your home network or a VPN, with only the shared notes public.
 
 ### Sharing notes
 

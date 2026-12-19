@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 
 use dockersync::admin;
-use dockersync::config::Config;
+use dockersync::config::{Config, Limits};
 use dockersync::{Running, start};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ pub fn config(dir: &TempDir) -> Config {
         history_days_max: 365,
         share_listen: "127.0.0.1:0".parse().unwrap(),
         share_url: Some("https://share.test".into()),
+        limits: Limits::default(),
     }
 }
 

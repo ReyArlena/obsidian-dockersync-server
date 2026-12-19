@@ -28,6 +28,10 @@ All notable changes to the Docker Sync server are documented here. The format fo
 - Files can trade paths in one push, so two notes can swap names.
 - Large files can be uploaded in parts, so a proxy that limits request size is not in the way, and
   an interrupted upload carries on where it stopped. Downloads answer range requests.
+- Limits for a port that strangers can reach: a minute to send a request, a minute to get it
+  answered, a minute a connection may sit unused, a minute an upload may stall, 256 connections at
+  once on each port (`DOCKERSYNC_MAX_CONNECTIONS`), and 32 live connections waiting to sign in.
+  Both ports speak HTTP/1.1 only.
 
 ### Fixed
 

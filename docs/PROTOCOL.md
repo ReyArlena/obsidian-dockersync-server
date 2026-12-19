@@ -29,7 +29,10 @@ Errors:
 | 409 | `conflict` | The id already exists |
 | 413 | `too_large` | Upload larger than the server allows |
 | 429 | `rate_limited` | Too many failed sign-ins |
+| 503 | `busy` | Too many live connections are waiting to sign in: try again in a moment |
 | 507 | `quota_exceeded` | The account's storage limit is reached |
+
+A request that takes too long is answered with `408` and no body. See [Limits](#limits).
 
 ## Versions of the protocol
 
@@ -295,3 +298,20 @@ the first message from the client carries the token:
 
 The server sends a WebSocket ping every 30 seconds, so proxies that drop silent connections keep it
 open. The connection only says that something changed. The data always comes from `changes`.
+
+A connection has 10 seconds to send its token, and at most 32 may be waiting to do so at once. One
+more is refused with `503 busy` before it is upgraded.
+
+## Limits
+
+Both ports speak HTTP/1.1 only, and keep slow or silent clients from holding on to the server:
+
+| Limit | Value |
+|---|---|
+| Connections open at once, on each port | 256 (`DOCKERSYNC_MAX_CONNECTIONS`). Further ones wait until one closes |
+| Time to send the head of a request | 60 seconds, then the connection is closed |
+| Time a connection may stay open between requests | 60 seconds |
+| Time to answer a request | 60 seconds, then `408`. Not for uploads |
+| Time an upload may go without a byte arriving | 60 seconds, then `400` |
+
+A client should expect a connection it kept open to be closed, and send the request again.

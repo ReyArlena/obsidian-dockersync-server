@@ -10,15 +10,15 @@ use axum::extract::{Path, State};
 use axum::response::Response;
 use serde::Deserialize;
 use serde_json::json;
+use tokio::sync::OwnedSemaphorePermit;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::vaults::check_vault_id;
 use super::{AppState, auth};
-use crate::error::ApiResult;
+use crate::error::{ApiError, ApiResult};
 use crate::hub::Event;
 use crate::store;
 
-const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 /// Below the 100 seconds after which proxies drop a silent connection.
 const PING_EVERY: Duration = Duration::from_secs(30);
 
@@ -35,8 +35,15 @@ pub async fn connect(
     upgrade: WebSocketUpgrade,
 ) -> ApiResult<Response> {
     check_vault_id(&vault)?;
+    // A connection can be opened without a token, so only so many may be
+    // waiting to sign in at once. Held until this one has, or is closed.
+    let waiting = state
+        .live_waiting
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| ApiError::Busy)?;
     Ok(upgrade.max_message_size(4096).on_upgrade(move |socket| async move {
-        if let Err(reason) = run(socket, state, vault).await {
+        if let Err(reason) = run(socket, state, vault, waiting).await {
             tracing::debug!("live connection closed: {reason}");
         }
     }))
@@ -49,8 +56,13 @@ async fn send(socket: &mut WebSocket, value: serde_json::Value) -> Result<(), St
         .map_err(|e| e.to_string())
 }
 
-async fn run(mut socket: WebSocket, state: AppState, vault_id: String) -> Result<(), String> {
-    let first = tokio::time::timeout(AUTH_TIMEOUT, socket.recv())
+async fn run(
+    mut socket: WebSocket,
+    state: AppState,
+    vault_id: String,
+    waiting: OwnedSemaphorePermit,
+) -> Result<(), String> {
+    let first = tokio::time::timeout(state.config.limits.live_auth_timeout, socket.recv())
         .await
         .map_err(|_| "no auth message")?;
     let token = match first {
@@ -72,6 +84,7 @@ async fn run(mut socket: WebSocket, state: AppState, vault_id: String) -> Result
             return Err("bad token".into());
         }
     };
+    drop(waiting);
     let user_id = session.user.id;
     let id = vault_id.clone();
     // Subscribe before reading the sequence number, so no change is missed in between.

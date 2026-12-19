@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use clap::Args;
 
@@ -36,6 +37,9 @@ pub struct ServeArgs {
 
     #[command(flatten)]
     pub share: ShareArgs,
+
+    #[command(flatten)]
+    pub limits: LimitArgs,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -43,6 +47,63 @@ pub struct ShareArgs {
     /// Address the share pages are served on.
     #[arg(long, env = "DOCKERSYNC_SHARE_LISTEN", default_value = "0.0.0.0:8081")]
     pub share_listen: SocketAddr,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct ServeShareArgs {
+    #[command(flatten)]
+    pub share: ShareArgs,
+
+    #[command(flatten)]
+    pub limits: LimitArgs,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct LimitArgs {
+    /// Most connections open at once, on each port. Further ones wait.
+    #[arg(long, env = "DOCKERSYNC_MAX_CONNECTIONS", default_value_t = 256)]
+    pub max_connections: usize,
+}
+
+/// What keeps slow or greedy clients from tying the server up.
+#[derive(Debug, Clone)]
+pub struct Limits {
+    /// Most connections open at once, on each port.
+    pub max_connections: usize,
+    /// How long a client may take to send the head of a request. A connection
+    /// that is kept open may wait this long for its next request too.
+    pub head_timeout: Duration,
+    /// How long a request may take to be answered. Not for uploads, which
+    /// take as long as the file needs.
+    pub request_timeout: Duration,
+    /// How long an upload may go without a byte arriving.
+    pub upload_idle_timeout: Duration,
+    /// Most live connections that have not signed in yet.
+    pub max_live_waiting: usize,
+    /// How long a live connection may take to sign in.
+    pub live_auth_timeout: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_connections: 256,
+            head_timeout: Duration::from_secs(60),
+            request_timeout: Duration::from_secs(60),
+            upload_idle_timeout: Duration::from_secs(60),
+            max_live_waiting: 32,
+            live_auth_timeout: Duration::from_secs(10),
+        }
+    }
+}
+
+impl Limits {
+    pub fn new(args: &LimitArgs) -> Self {
+        Self {
+            max_connections: args.max_connections.clamp(1, 1_000_000),
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -56,6 +117,7 @@ pub struct Config {
     /// Public address of the share pages, without a slash at the end. None
     /// means sharing is off.
     pub share_url: Option<String>,
+    pub limits: Limits,
 }
 
 impl Config {
@@ -80,6 +142,7 @@ impl Config {
             history_days_max,
             share_listen: serve.share.share_listen,
             share_url,
+            limits: Limits::new(&serve.limits),
         })
     }
 

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use dockersync::blobs::BlobStore;
-use dockersync::config::{Config, DataArgs, ServeArgs, ShareArgs, db_path};
+use dockersync::config::{Config, DataArgs, Limits, ServeArgs, ServeShareArgs, ShareArgs, db_path};
 use dockersync::db::Db;
 use dockersync::share::store::ShareStore;
 use dockersync::util::human_size;
@@ -28,7 +28,7 @@ enum Command {
     Serve(ServeArgs),
     /// Serve only the pages of shared notes. Needs nothing but the shares
     /// folder inside the data folder, and never writes to it.
-    ServeShare(ShareArgs),
+    ServeShare(ServeShareArgs),
     /// Manage users.
     #[command(subcommand)]
     User(UserCommand),
@@ -152,9 +152,10 @@ fn serve(config: Config) -> Result<(), String> {
     })
 }
 
-fn serve_share(data: &DataArgs, args: &ShareArgs) -> Result<(), String> {
+fn serve_share(data: &DataArgs, args: &ServeShareArgs) -> Result<(), String> {
     runtime()?.block_on(async {
-        let (addr, task) = start_share_site(&data.data_dir, args.share_listen, shutdown_signal())
+        let limits = Limits::new(&args.limits);
+        let (addr, task) = start_share_site(&data.data_dir, args.share.share_listen, limits, shutdown_signal())
             .await
             .map_err(|e| e.to_string())?;
         tracing::info!(

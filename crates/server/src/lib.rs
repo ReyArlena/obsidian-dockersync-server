@@ -11,6 +11,7 @@ pub mod export;
 pub mod hub;
 pub mod limiter;
 pub mod prune;
+pub mod serve;
 pub mod share;
 pub mod store;
 pub mod util;
@@ -22,7 +23,7 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 
 use crate::api::AppState;
-use crate::config::Config;
+use crate::config::{Config, Limits};
 use crate::db::Db;
 
 #[derive(Debug, thiserror::Error)]
@@ -75,6 +76,7 @@ pub async fn start(config: Config, shutdown: impl Future<Output = ()> + Send + '
     let share_addr = share_listener.as_ref().map(TcpListener::local_addr).transpose()?;
     let share_site = share::site::router(share::shares_dir(&config.data_dir));
 
+    let limits = config.limits.clone();
     let state = AppState::new(config, db);
     let app = api::router(state.clone());
     let pruning = tokio::spawn(prune::run_forever(state.clone()));
@@ -84,13 +86,12 @@ pub async fn start(config: Config, shutdown: impl Future<Output = ()> + Send + '
         async move {
             let sharing = share_listener.map(|listener| {
                 let stop = stop.clone();
+                let limits = limits.clone();
                 tokio::spawn(async move {
-                    axum::serve(listener, share_site)
-                        .with_graceful_shutdown(async move { stop.notified().await })
-                        .await
+                    serve::serve(listener, share_site, &limits, async move { stop.notified().await }).await
                 })
             });
-            let result = axum::serve(listener, app).with_graceful_shutdown(shutdown).await;
+            let result = serve::serve(listener, app, &limits, shutdown).await;
             pruning.abort();
             stop.notify_one();
             if let Some(sharing) = sharing {
@@ -113,11 +114,12 @@ pub async fn start(config: Config, shutdown: impl Future<Output = ()> + Send + '
 pub async fn start_share_site(
     data_dir: &std::path::Path,
     listen: SocketAddr,
+    limits: Limits,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<(SocketAddr, tokio::task::JoinHandle<std::io::Result<()>>), StartError> {
     let listener = bind(listen).await?;
     let addr = listener.local_addr()?;
     let site = share::site::router(share::shares_dir(data_dir));
-    let task = tokio::spawn(async move { axum::serve(listener, site).with_graceful_shutdown(shutdown).await });
+    let task = tokio::spawn(async move { serve::serve(listener, site, &limits, shutdown).await });
     Ok((addr, task))
 }

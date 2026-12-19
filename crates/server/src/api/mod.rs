@@ -11,11 +11,13 @@ mod vaults;
 use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
-use axum::http::{HeaderName, Method, header};
+use axum::http::{HeaderName, Method, StatusCode, header};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
+use tokio::sync::Semaphore;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 
 use crate::blobs::BlobStore;
 use crate::config::Config;
@@ -40,12 +42,15 @@ pub struct AppState {
     pub shares: ShareStore,
     pub hub: Hub,
     pub limiter: Arc<Limiter>,
+    /// One permit for each live connection that has not signed in yet.
+    pub live_waiting: Arc<Semaphore>,
 }
 
 impl AppState {
     pub fn new(config: Config, db: Db) -> Self {
         let blobs = BlobStore::new(&config.data_dir);
         let shares = ShareStore::new(&config.data_dir);
+        let live_waiting = Arc::new(Semaphore::new(config.limits.max_live_waiting));
         Self {
             config: Arc::new(config),
             db,
@@ -53,6 +58,7 @@ impl AppState {
             shares,
             hub: Hub::default(),
             limiter: Arc::default(),
+            live_waiting,
         }
     }
 }
@@ -69,6 +75,12 @@ pub fn router(state: AppState) -> Router {
             HeaderName::from_static("x-blob-hash"),
         ])
         .max_age(std::time::Duration::from_secs(24 * 60 * 60));
+    let limits = &state.config.limits;
+    // Nobody can keep a request open by sending its body a byte at a time.
+    // This is the only limit on a request that comes without a token.
+    let in_time = TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, limits.request_timeout);
+    // An upload takes as long as the file needs, but it has to keep coming.
+    let moving = RequestBodyTimeoutLayer::new(limits.upload_idle_timeout);
 
     let api = Router::new()
         .route("/info", get(info))
@@ -93,23 +105,29 @@ pub fn router(state: AppState) -> Router {
             get(shares::show).put(shares::publish).delete(shares::remove),
         )
         .layer(DefaultBodyLimit::max(MAX_JSON_BYTES))
-        // Uploads are streamed to disk and limited there.
-        .route(
-            "/vaults/{vault}/blobs",
-            post(blobs::upload).layer(DefaultBodyLimit::disable()),
-        )
-        .route("/vaults/{vault}/uploads", post(blobs::begin))
-        .route(
-            "/vaults/{vault}/uploads/{upload}",
-            get(blobs::parts).post(blobs::finish).delete(blobs::abandon),
-        )
-        .route(
-            "/vaults/{vault}/uploads/{upload}/{index}",
-            axum::routing::put(blobs::part).layer(DefaultBodyLimit::disable()),
-        )
-        .route(
-            "/vaults/{vault}/shares/{file}/assets/{name}",
-            axum::routing::put(shares::upload_asset).layer(DefaultBodyLimit::disable()),
+        .layer(in_time)
+        // Uploads are streamed to disk and limited there. Putting the parts
+        // of a large file together can take a while too.
+        .merge(
+            Router::new()
+                .route(
+                    "/vaults/{vault}/blobs",
+                    post(blobs::upload).layer(DefaultBodyLimit::disable()),
+                )
+                .route("/vaults/{vault}/uploads", post(blobs::begin))
+                .route(
+                    "/vaults/{vault}/uploads/{upload}",
+                    get(blobs::parts).post(blobs::finish).delete(blobs::abandon),
+                )
+                .route(
+                    "/vaults/{vault}/uploads/{upload}/{index}",
+                    axum::routing::put(blobs::part).layer(DefaultBodyLimit::disable()),
+                )
+                .route(
+                    "/vaults/{vault}/shares/{file}/assets/{name}",
+                    axum::routing::put(shares::upload_asset).layer(DefaultBodyLimit::disable()),
+                )
+                .layer(moving),
         );
 
     Router::new().nest("/api/v1", api).layer(cors).with_state(state)

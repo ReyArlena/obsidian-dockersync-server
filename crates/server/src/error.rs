@@ -12,6 +12,8 @@ pub enum ApiError {
     BadCredentials,
     #[error("too many failed attempts, try again later")]
     RateLimited,
+    #[error("the server is busy, try again in a moment")]
+    Busy,
     #[error("{0} not found")]
     NotFound(&'static str),
     #[error("{0}")]
@@ -37,6 +39,7 @@ impl ApiError {
         match self {
             Self::Unauthorized | Self::BadCredentials => StatusCode::UNAUTHORIZED,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
             Self::NotFound(_) | Self::SharingOff => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Conflict(_) => StatusCode::CONFLICT,
@@ -51,6 +54,7 @@ impl ApiError {
             Self::Unauthorized => "unauthorized",
             Self::BadCredentials => "bad_credentials",
             Self::RateLimited => "rate_limited",
+            Self::Busy => "busy",
             Self::NotFound(_) => "not_found",
             Self::BadRequest(_) => "bad_request",
             Self::Conflict(_) => "conflict",
