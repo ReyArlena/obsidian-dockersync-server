@@ -67,6 +67,10 @@ A user has two secrets with different jobs:
 The server is meant to be reachable from outside, behind a proxy or tunnel that adds HTTPS. What it
 does about strangers itself:
 
+- **Guessing a key.** An account key is 256 random bits, so guessing one is hopeless. Wrong keys
+  still lock sign-in for that user name: two are free, the third locks it for a minute, and every
+  further one doubles that, up to an hour. The right key, or a day without a wrong one, starts
+  over. Devices that are signed in are not affected, and neither are other users.
 - **Slow and silent connections.** A connection has a minute to send its request, a minute to get
   it answered, and is closed after a minute of not being used. An upload may take as long as the
   file needs, but is given up after a minute in which nothing arrives. Each port serves 256
@@ -79,6 +83,10 @@ What it leaves to the proxy in front:
   opening connections can still crowd out your devices while they do. The server sees every visitor
   that comes through a proxy as that proxy, so it cannot tell one from another. Cloudflare, or a
   rate limit in your reverse proxy, can.
+
+Somebody who knows your server's address and your user name can keep sign-in for that name locked
+by sending wrong keys. It stops your next device from signing in, not the ones you have. Restarting
+the server clears the locks.
 
 If only you use the server, the quietest setup is not to publish port 8080 at all and reach it over
 your home network or a VPN, with only the shared notes public.

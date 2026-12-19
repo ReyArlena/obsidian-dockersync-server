@@ -28,7 +28,7 @@ Errors:
 | 404 | `sharing_off` | The server has no public address for shared notes |
 | 409 | `conflict` | The id already exists |
 | 413 | `too_large` | Upload larger than the server allows |
-| 429 | `rate_limited` | Too many failed sign-ins |
+| 429 | `rate_limited` | Too many wrong account keys for this user name. `retry_after` in the error, and the `Retry-After` header, say in how many seconds to try again |
 | 503 | `busy` | Too many live connections are waiting to sign in: try again in a moment |
 | 507 | `quota_exceeded` | The account's storage limit is reached |
 
@@ -60,7 +60,13 @@ Users are created on the server with `dockersync user add <name>`, which prints 
 ```
 
 The device keeps the token and uses it from then on. The account key is not stored on the device.
-After five wrong keys for a user name, sign-in for that name is refused for 15 minutes.
+
+Wrong keys lock sign-in for that user name, and only for that name. Two are free. The third locks
+it for a minute, and every further one doubles that: 2, 4, 8, 16, 32 minutes, then an hour each
+time. While a name is locked every sign-in for it is answered with `429 rate_limited`, the right key
+included, and trying does not make the lock longer. The right key, or a day without a wrong one,
+starts the name over. A name that does not exist locks the same way, so the answer does not tell
+whether a user exists. Locks are kept in memory: restarting the server clears them.
 
 | Request | Answer |
 |---|---|

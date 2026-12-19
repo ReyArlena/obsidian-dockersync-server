@@ -1,5 +1,8 @@
+use std::time::Duration;
+
 use axum::Json;
 use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
@@ -10,8 +13,8 @@ pub enum ApiError {
     Unauthorized,
     #[error("wrong user name or account key")]
     BadCredentials,
-    #[error("too many failed attempts, try again later")]
-    RateLimited,
+    #[error("too many wrong account keys, try again in {}", wait(*.0))]
+    RateLimited(Duration),
     #[error("the server is busy, try again in a moment")]
     Busy,
     #[error("{0} not found")]
@@ -38,7 +41,7 @@ impl ApiError {
     fn status(&self) -> StatusCode {
         match self {
             Self::Unauthorized | Self::BadCredentials => StatusCode::UNAUTHORIZED,
-            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
             Self::NotFound(_) | Self::SharingOff => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
@@ -53,7 +56,7 @@ impl ApiError {
         match self {
             Self::Unauthorized => "unauthorized",
             Self::BadCredentials => "bad_credentials",
-            Self::RateLimited => "rate_limited",
+            Self::RateLimited(_) => "rate_limited",
             Self::Busy => "busy",
             Self::NotFound(_) => "not_found",
             Self::BadRequest(_) => "bad_request",
@@ -71,9 +74,31 @@ impl IntoResponse for ApiError {
         if let Self::Internal(detail) = &self {
             tracing::error!("internal error: {detail}");
         }
-        let body = json!({ "error": { "code": self.code(), "message": self.to_string() } });
-        (self.status(), Json(body)).into_response()
+        let mut error = json!({ "code": self.code(), "message": self.to_string() });
+        let Self::RateLimited(lock) = &self else {
+            return (self.status(), Json(json!({ "error": error }))).into_response();
+        };
+        let seconds = whole_seconds(*lock);
+        error["retry_after"] = json!(seconds);
+        let headers = [(RETRY_AFTER, seconds.to_string())];
+        (self.status(), headers, Json(json!({ "error": error }))).into_response()
     }
+}
+
+/// A wait in whole seconds, rounded up so that it is over when they are.
+fn whole_seconds(wait: Duration) -> u64 {
+    wait.as_secs() + u64::from(wait.subsec_nanos() > 0)
+}
+
+/// A wait as people say it: "40 seconds", "1 minute", "16 minutes".
+fn wait(wait: Duration) -> String {
+    let seconds = whole_seconds(wait).max(1);
+    let (count, unit) = if seconds < 60 {
+        (seconds, "second")
+    } else {
+        (seconds.div_ceil(60), "minute")
+    };
+    format!("{count} {unit}{}", if count == 1 { "" } else { "s" })
 }
 
 impl From<rusqlite::Error> for ApiError {
@@ -89,3 +114,17 @@ impl From<std::io::Error> for ApiError {
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_are_said_in_seconds_or_minutes() {
+        assert_eq!(wait(Duration::from_millis(200)), "1 second");
+        assert_eq!(wait(Duration::from_secs(40)), "40 seconds");
+        assert_eq!(wait(Duration::from_secs(60)), "1 minute");
+        assert_eq!(wait(Duration::from_millis(60_001)), "2 minutes");
+        assert_eq!(wait(Duration::from_secs(3600)), "60 minutes");
+    }
+}

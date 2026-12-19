@@ -28,8 +28,8 @@ pub async fn register(State(state): State<AppState>, Json(body): Json<Register>)
     } else {
         String::new()
     };
-    if !state.limiter.allowed(&limit_key) {
-        return Err(ApiError::RateLimited);
+    if let Err(lock) = state.limiter.attempt(&limit_key) {
+        return Err(ApiError::RateLimited(lock));
     }
 
     let key_hash = sha256_hex(body.account_key.trim().as_bytes());
@@ -48,7 +48,7 @@ pub async fn register(State(state): State<AppState>, Json(body): Json<Register>)
         .await?;
 
     let Some((user, device_id)) = created else {
-        state.limiter.failed(&limit_key);
+        // The limiter counted this try as wrong when it let it through.
         return Err(ApiError::BadCredentials);
     };
     state.limiter.succeeded(&limit_key);

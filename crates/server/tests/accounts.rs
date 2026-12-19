@@ -61,25 +61,107 @@ async fn sign_in_needs_the_account_key() {
     assert_eq!(me["device_id"], device.id);
 }
 
+/// One try to sign in.
+async fn try_sign_in(server: &TestServer, body: Value) -> reqwest::Response {
+    server
+        .http
+        .post(server.url("/devices"))
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+}
+
+async fn try_key(server: &TestServer, user: &str, key: &str) -> reqwest::Response {
+    try_sign_in(
+        server,
+        json!({ "user": user, "account_key": key, "device_name": "phone" }),
+    )
+    .await
+}
+
 #[tokio::test]
 async fn repeated_wrong_keys_lock_sign_in_for_that_name() {
     let server = TestServer::start().await;
     let key = server.add_user("rey");
-    let attempt = |key: String| {
-        server
-            .http
-            .post(server.url("/devices"))
-            .json(&json!({ "user": "rey", "account_key": key, "device_name": "phone" }))
-            .send()
-    };
-    for _ in 0..5 {
+    for _ in 0..3 {
         assert_eq!(
-            attempt("dsk_guess".into()).await.unwrap().status(),
+            try_key(&server, "rey", "dsk_guess").await.status(),
             StatusCode::UNAUTHORIZED
         );
     }
-    // Now even the right key is refused for a while.
-    assert_eq!(attempt(key).await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
+    // Now even the right key is refused for a while, and the answer says how long.
+    let locked = try_key(&server, "rey", &key).await;
+    assert_eq!(locked.status(), StatusCode::TOO_MANY_REQUESTS);
+    let wait: u64 = locked.headers()["retry-after"].to_str().unwrap().parse().unwrap();
+    assert!((1..=60).contains(&wait), "{wait}");
+    let body: Value = locked.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "rate_limited");
+    assert_eq!(body["error"]["retry_after"], wait);
+    assert_eq!(
+        body["error"]["message"],
+        "too many wrong account keys, try again in 1 minute"
+    );
+}
+
+#[tokio::test]
+async fn two_wrong_keys_do_not_lock_and_the_right_one_starts_over() {
+    let server = TestServer::start().await;
+    let key = server.add_user("rey");
+    for _ in 0..3 {
+        for _ in 0..2 {
+            assert_eq!(
+                try_key(&server, "rey", "dsk_guess").await.status(),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        assert_eq!(try_key(&server, "rey", &key).await.status(), StatusCode::OK);
+    }
+}
+
+#[tokio::test]
+async fn wrong_keys_for_other_names_lock_nobody_else() {
+    let server = TestServer::start().await;
+    let key = server.add_user("rey");
+    // Far more than it takes to lock one name, and some names that cannot exist.
+    for index in 0..40 {
+        for name in [format!("guess{index}"), format!("Not A Name {index}")] {
+            let status = try_key(&server, &name, "dsk_guess").await.status();
+            assert!(
+                status == StatusCode::UNAUTHORIZED || status == StatusCode::TOO_MANY_REQUESTS,
+                "{status}"
+            );
+        }
+    }
+    assert_eq!(try_key(&server, "rey", &key).await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_name_that_does_not_exist_locks_like_one_that_does() {
+    let server = TestServer::start().await;
+    for _ in 0..3 {
+        assert_eq!(
+            try_key(&server, "nobody", "dsk_guess").await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        try_key(&server, "nobody", "dsk_guess").await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[tokio::test]
+async fn wrong_keys_sent_at_the_same_time_do_not_all_get_through() {
+    let server = TestServer::start().await;
+    server.add_user("rey");
+    let tries = (0..20).map(|_| try_key(&server, "rey", "dsk_guess"));
+    let answers = futures_util::future::join_all(tries).await;
+    let checked = answers
+        .iter()
+        .filter(|answer| answer.status() == StatusCode::UNAUTHORIZED)
+        .count();
+    assert_eq!(checked, 3);
 }
 
 #[tokio::test]
