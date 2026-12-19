@@ -15,7 +15,7 @@ pub struct DataArgs {
 #[derive(Debug, Clone, Args)]
 pub struct ServeArgs {
     /// Address of the sync API.
-    #[arg(long, env = "DOCKERSYNC_LISTEN", default_value = "0.0.0.0:8080")]
+    #[arg(long, env = "DOCKERSYNC_LISTEN", default_value = "0.0.0.0:8470")]
     pub listen: SocketAddr,
 
     /// Largest file a client may upload, in MiB (size after encryption).
@@ -45,7 +45,7 @@ pub struct ServeArgs {
 #[derive(Debug, Clone, Args)]
 pub struct ShareArgs {
     /// Address the share pages are served on.
-    #[arg(long, env = "DOCKERSYNC_SHARE_LISTEN", default_value = "0.0.0.0:8081")]
+    #[arg(long, env = "DOCKERSYNC_SHARE_LISTEN", default_value = "0.0.0.0:8471")]
     pub share_listen: SocketAddr,
 }
 

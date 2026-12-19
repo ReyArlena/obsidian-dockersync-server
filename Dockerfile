@@ -27,8 +27,8 @@ COPY --from=build --chown=10001:10001 /data /data
 USER 10001:10001
 ENV DOCKERSYNC_DATA=/data
 VOLUME /data
-# 8080 is the sync API. 8081 serves shared notes, when sharing is switched on.
-EXPOSE 8080 8081
+# 8470 is the sync API. 8471 serves shared notes, when sharing is switched on.
+EXPOSE 8470 8471
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD ["/usr/local/bin/dockersync", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/dockersync"]

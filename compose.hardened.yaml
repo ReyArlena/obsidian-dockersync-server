@@ -16,14 +16,14 @@ services:
     user: "1000:1000"
     ports:
       # The sync API, for your own devices. Its share port stays closed.
-      - "8080:8080"
+      - "8470:8470"
     volumes:
       - ./data:/data
     environment:
       DOCKERSYNC_HISTORY_DAYS: "30"
       DOCKERSYNC_HISTORY_DAYS_MAX: "365"
       DOCKERSYNC_MAX_FILE_MB: "200"
-      # The public address that leads to port 8081 of the share container.
+      # The public address that leads to port 8471 of the share container.
       DOCKERSYNC_SHARE_URL: "https://share.example.com"
 
   share:
@@ -32,7 +32,7 @@ services:
     command: ["serve-share"]
     user: "1000:1000"
     ports:
-      - "8081:8081"
+      - "8471:8471"
     volumes:
       - ./data/shares:/data/shares:ro
     read_only: true

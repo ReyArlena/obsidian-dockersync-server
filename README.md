@@ -24,8 +24,11 @@ docker compose exec dockersync dockersync user add <name>
 `user add` prints an account key. Enter the server address, the user name and the account key in the
 plugin on each of your devices.
 
-The server speaks plain HTTP on port 8080. Put it behind something that adds HTTPS before using it
+The server speaks plain HTTP on port 8470. Put it behind something that adds HTTPS before using it
 from outside your home network, for example a Cloudflare Tunnel or a reverse proxy.
+
+To use another port on the machine, change the first number of the mapping in `compose.yaml`, for
+example `"9000:8470"`.
 
 Proxies that limit the size of a request are fine (Cloudflare allows 100 MB on its free plan): the
 plugin sends large files in parts.
@@ -88,7 +91,7 @@ Somebody who knows your server's address and your user name can keep sign-in for
 by sending wrong keys. It stops your next device from signing in, not the ones you have. Restarting
 the server clears the locks.
 
-If only you use the server, the quietest setup is not to publish port 8080 at all and reach it over
+If only you use the server, the quietest setup is not to publish port 8470 at all and reach it over
 your home network or a VPN, with only the shared notes public.
 
 ### Sharing notes
@@ -101,19 +104,19 @@ Sharing is off until you give the server its public address:
 
 ```yaml
     ports:
-      - "8080:8080"
-      - "8081:8081"
+      - "8470:8470"
+      - "8471:8471"
     environment:
       DOCKERSYNC_SHARE_URL: "https://share.example.com"
 ```
 
-Shared notes are served on port 8081 and nothing else is: the sync API is not reachable through it.
+Shared notes are served on port 8471 and nothing else is: the sync API is not reachable through it.
 So the two ports can be exposed differently. A common setup with a Cloudflare Tunnel:
 
 | Public address | Leads to | For |
 |---|---|---|
-| `share.example.com` | `http://dockersync:8081` | Anyone with a link |
-| `sync.example.com` | `http://dockersync:8080` | Your devices. Or leave this one out and reach port 8080 over your home network or a VPN |
+| `share.example.com` | `http://dockersync:8471` | Anyone with a link |
+| `sync.example.com` | `http://dockersync:8470` | Your devices. Or leave this one out and reach port 8470 over your home network or a VPN |
 
 About the pages:
 

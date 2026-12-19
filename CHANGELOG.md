@@ -16,7 +16,7 @@ All notable changes to the Docker Sync server are documented here. The format fo
   as they age.
 - `dockersync export` decrypts a vault to a plain folder without Obsidian, and `dockersync check`
   verifies that every stored file is present and undamaged.
-- Sharing: published notes are served as web pages on a port of their own (8081) that has no access
+- Sharing: published notes are served as web pages on a port of their own (8471) that has no access
   to the sync API, once `DOCKERSYNC_SHARE_URL` is set. Links between shared notes work.
   `dockersync serve-share` and `compose.hardened.yaml` run that side in a container of its own.
 - Large files are uploaded in parts, and an interrupted upload carries on where it stopped. Downloads

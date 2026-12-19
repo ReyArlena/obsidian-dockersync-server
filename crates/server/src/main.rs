@@ -48,7 +48,7 @@ enum Command {
     Check,
     /// Check that the server answers. Used by the container health check.
     Healthcheck {
-        #[arg(long, env = "DOCKERSYNC_LISTEN", default_value = "0.0.0.0:8080")]
+        #[arg(long, env = "DOCKERSYNC_LISTEN", default_value = "0.0.0.0:8470")]
         listen: SocketAddr,
         /// Check the share pages instead of the sync API.
         #[arg(long)]
