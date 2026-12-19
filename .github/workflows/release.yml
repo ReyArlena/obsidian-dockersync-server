@@ -1,12 +1,13 @@
 name: Release
 
-# Pushing a tag like v1.2.3 publishes the image for that version.
+# Pushing a tag like v1.2.3 publishes the image for that version and a release
+# that lists the commits since the release before.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
@@ -14,11 +15,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history and tags, so the commits since the previous release can be listed.
+          fetch-depth: 0
       - name: Check that the tag is the version in Cargo.toml
         run: |
           version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "The tag is $GITHUB_REF_NAME but Cargo.toml says $version" >&2
+            exit 1
+          fi
+      - name: Check that the changelog has entries for the version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! awk -v heading="## [$version]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+            found && /[^[:space:]]/ { entries = 1 }
+            END { exit !entries }
+          ' CHANGELOG.md; then
+            echo "CHANGELOG.md has no entries under [$version]" >&2
             exit 1
           fi
       - uses: docker/setup-buildx-action@v3
@@ -43,3 +59,12 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Write the release notes
+        env:
+          # For the authors' GitHub logins and GitHub's list of pull requests.
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"

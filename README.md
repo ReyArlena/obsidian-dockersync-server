@@ -167,8 +167,11 @@ docker compose -f compose.dev.yaml down
 
 Set the version in `Cargo.toml`, run `cargo check` so `Cargo.lock` follows, move the changelog entries
 under the new version, commit, and push a tag like `v0.1.0`. The release workflow builds the image for
-amd64 and arm64 and pushes it to `ghcr.io/reyarlena/obsidian-dockersync-server` as that version and as
-`latest`.
+amd64 and arm64, pushes it to `ghcr.io/reyarlena/obsidian-dockersync-server` as that version and as
+`latest`, and publishes a release that lists the commits since the release before, grouped by type. It
+stops before building when the tag is not the version in `Cargo.toml` or the changelog has no entries
+under that version. `scripts/release-notes.sh HEAD` prints the notes a release of the current commit
+would get.
 
 ## License
 

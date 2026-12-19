@@ -8,6 +8,7 @@ data
 .env.*
 docs
 spec
+scripts
 *.md
 compose*.yaml
 Dockerfile
