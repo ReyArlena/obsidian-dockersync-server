@@ -27,6 +27,7 @@ Errors:
 | 404 | `not_found` | |
 | 404 | `sharing_off` | The server has no public address for shared notes |
 | 409 | `conflict` | The id already exists |
+| 409 | `device_name_taken` | Another device of the user is signed in with this name |
 | 413 | `too_large` | Upload larger than the server allows |
 | 429 | `rate_limited` | Too many wrong account keys for this user name. `retry_after` in the error, and the `Retry-After` header, say in how many seconds to try again |
 | 503 | `busy` | Too many live connections are waiting to sign in: try again in a moment |
@@ -60,6 +61,12 @@ Users are created on the server with `dockersync user add <name>`, which prints 
 ```
 
 The device keeps the token and uses it from then on. The account key is not stored on the device.
+
+If another device of the user is signed in with the same name (upper and lower case count as the
+same), the answer is `409 device_name_taken` and no device is created. The client should let the
+person choose another name, since the name is how devices are told apart in the device list, the
+history of a file and the names of conflict copies. To sign in with the name anyway, send
+`"allow_same_name": true`. A device that was signed out does not hold on to its name.
 
 Wrong keys lock sign-in for that user name, and only for that name. Two are free. The third locks
 it for a minute, and every further one doubles that: 2, 4, 8, 16, 32 minutes, then an hour each

@@ -13,6 +13,15 @@ pub struct Register {
     user: String,
     account_key: String,
     device_name: String,
+    /// Sign in even if another device of the user has this name.
+    #[serde(default)]
+    allow_same_name: bool,
+}
+
+enum SignIn {
+    WrongKey,
+    NameTaken,
+    Done(store::User, i64),
 }
 
 /// Signs a device in with the user's account key and gives it its own token.
@@ -36,20 +45,30 @@ pub async fn register(State(state): State<AppState>, Json(body): Json<Register>)
     let token = new_secret("dsd_");
     let token_hash = sha256_hex(token.as_bytes());
     let lookup = name.clone();
-    let created = state
+    let allow_same_name = body.allow_same_name;
+    let outcome = state
         .db
         .run(move |conn| {
             let Some(user) = store::check_account_key(conn, &lookup, &key_hash)? else {
-                return Ok(None);
+                return Ok(SignIn::WrongKey);
             };
+            // Only said to somebody who has the key.
+            if !allow_same_name && store::device_name_taken(conn, user.id, &device_name)? {
+                return Ok(SignIn::NameTaken);
+            }
             let device_id = store::create_device(conn, user.id, &device_name, &token_hash)?;
-            Ok(Some((user, device_id)))
+            Ok(SignIn::Done(user, device_id))
         })
         .await?;
 
-    let Some((user, device_id)) = created else {
+    let (user, device_id) = match outcome {
         // The limiter counted this try as wrong when it let it through.
-        return Err(ApiError::BadCredentials);
+        SignIn::WrongKey => return Err(ApiError::BadCredentials),
+        SignIn::NameTaken => {
+            state.limiter.succeeded(&limit_key);
+            return Err(ApiError::DeviceNameTaken);
+        }
+        SignIn::Done(user, device_id) => (user, device_id),
     };
     state.limiter.succeeded(&limit_key);
     tracing::info!(user = %user.name, device = device_id, "device signed in");

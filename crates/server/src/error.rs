@@ -15,6 +15,8 @@ pub enum ApiError {
     BadCredentials,
     #[error("too many wrong account keys, try again in {}", wait(*.0))]
     RateLimited(Duration),
+    #[error("another device of this user is signed in with this name")]
+    DeviceNameTaken,
     #[error("the server is busy, try again in a moment")]
     Busy,
     #[error("{0} not found")]
@@ -42,6 +44,7 @@ impl ApiError {
         match self {
             Self::Unauthorized | Self::BadCredentials => StatusCode::UNAUTHORIZED,
             Self::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
+            Self::DeviceNameTaken => StatusCode::CONFLICT,
             Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
             Self::NotFound(_) | Self::SharingOff => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
@@ -57,6 +60,7 @@ impl ApiError {
             Self::Unauthorized => "unauthorized",
             Self::BadCredentials => "bad_credentials",
             Self::RateLimited(_) => "rate_limited",
+            Self::DeviceNameTaken => "device_name_taken",
             Self::Busy => "busy",
             Self::NotFound(_) => "not_found",
             Self::BadRequest(_) => "bad_request",

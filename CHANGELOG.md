@@ -31,6 +31,8 @@ All notable changes to the Docker Sync server are documented here. The format fo
 - Wrong account keys lock sign-in for that user name only, for longer each time: two are free, the
   third locks it for a minute, and every further one doubles that, up to an hour. The answer says how
   long to wait. Wrong keys for one name, or for names that do not exist, never lock another user out.
+- Signing in with the name of a device that is already signed in is answered with
+  `device_name_taken`, so the plugin can ask for another name. The device can insist.
 - Limits for a port that strangers can reach: a minute to send a request, a minute to get it
   answered, a minute a connection may sit unused, a minute an upload may stall, 256 connections at
   once on each port (`DOCKERSYNC_MAX_CONNECTIONS`), and 32 live connections waiting to sign in.

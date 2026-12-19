@@ -116,6 +116,8 @@ async fn two_wrong_keys_do_not_lock_and_the_right_one_starts_over() {
             );
         }
         assert_eq!(try_key(&server, "rey", &key).await.status(), StatusCode::OK);
+        // Signed out again, so that the name of the device is free for the next round.
+        admin::revoke_devices(&server.running.state.db, "rey", None).unwrap();
     }
 }
 
@@ -162,6 +164,59 @@ async fn wrong_keys_sent_at_the_same_time_do_not_all_get_through() {
         .filter(|answer| answer.status() == StatusCode::UNAUTHORIZED)
         .count();
     assert_eq!(checked, 3);
+}
+
+#[tokio::test]
+async fn a_device_name_that_is_in_use_is_pointed_out() {
+    let server = TestServer::start().await;
+    let key = server.add_user("rey");
+    let first = server.sign_in("rey", &key, "Laptop").await;
+    let sign_in = |name: &'static str, allow: bool| {
+        let mut body = json!({ "user": "rey", "account_key": key, "device_name": name });
+        if allow {
+            body["allow_same_name"] = json!(true);
+        }
+        try_sign_in(&server, body)
+    };
+
+    // Upper and lower case are the same name.
+    for name in ["Laptop", "laptop", " LAPTOP "] {
+        let taken = sign_in(name, false).await;
+        assert_eq!(taken.status(), StatusCode::CONFLICT, "{name}");
+        let body: Value = taken.json().await.unwrap();
+        assert_eq!(body["error"]["code"], "device_name_taken");
+    }
+    // Being told so is not a wrong key: it never locks the name.
+    for _ in 0..5 {
+        assert_eq!(sign_in("Laptop", false).await.status(), StatusCode::CONFLICT);
+    }
+    let devices = first.get_json("/devices").await;
+    assert_eq!(devices["devices"].as_array().unwrap().len(), 1);
+
+    // Another name is fine, and so is the same one if the device asks for it.
+    assert_eq!(sign_in("Phone", false).await.status(), StatusCode::OK);
+    assert_eq!(sign_in("Laptop", true).await.status(), StatusCode::OK);
+
+    // The name of a device that was signed out is free again.
+    let old: Value = sign_in("Tablet", false).await.json().await.unwrap();
+    assert_eq!(sign_in("Tablet", false).await.status(), StatusCode::CONFLICT);
+    let signed_out = first
+        .request(reqwest::Method::DELETE, &format!("/devices/{}", old["device_id"]))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(signed_out.status(), StatusCode::OK);
+    assert_eq!(sign_in("Tablet", false).await.status(), StatusCode::OK);
+
+    // Somebody else's devices are not in the way, and a wrong key learns nothing.
+    let other = server.add_user("sam");
+    server.sign_in("sam", &other, "Laptop").await;
+    let wrong = try_sign_in(
+        &server,
+        json!({ "user": "rey", "account_key": "dsk_guess", "device_name": "Laptop" }),
+    )
+    .await;
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

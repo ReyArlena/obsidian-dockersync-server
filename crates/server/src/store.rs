@@ -177,6 +177,18 @@ pub fn create_device(conn: &Connection, user_id: i64, name: &str, token_hash: &s
     Ok(conn.last_insert_rowid())
 }
 
+/// Whether a device of the user that is signed in has this name. Upper and
+/// lower case count as the same, as they do in the name of a file on most
+/// devices, and a conflict copy carries the name of its device.
+pub fn device_name_taken(conn: &Connection, user_id: i64, name: &str) -> ApiResult<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM devices
+         WHERE user_id = ?1 AND revoked_at IS NULL AND lower(name) = lower(?2))",
+        params![user_id, name],
+        |row| row.get(0),
+    )?)
+}
+
 /// The session of a device token, if it is known and not revoked. Also notes
 /// that the device was seen, at most once a minute.
 pub fn session_for_token(conn: &Connection, token_hash: &str) -> ApiResult<Option<Session>> {
