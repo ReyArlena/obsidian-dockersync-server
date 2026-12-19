@@ -6,6 +6,8 @@ All notable changes to the Docker Sync server are documented here. The format fo
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-19
+
 ### Added
 
 - Sync API version 1 (`docs/PROTOCOL.md`) and encryption format version 1 (`docs/FORMAT.md`, with
