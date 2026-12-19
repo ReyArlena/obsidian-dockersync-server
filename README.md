@@ -128,7 +128,21 @@ About the pages:
 
 [`compose.hardened.yaml`](compose.hardened.yaml) runs the share pages in a second container that has
 only the folder of published pages, read-only. Use it if the share address is open to the internet
-and you want a fault in the public side to have nothing else within reach.
+and you want a fault in the public side to have nothing else within reach. It is used instead of
+`compose.yaml`, not next to it, and holds both containers:
+
+```sh
+mkdir -p data/shares
+docker compose -f compose.hardened.yaml up -d
+docker compose -f compose.hardened.yaml exec dockersync dockersync user add <name>
+```
+
+Make `data/shares` before the first start. Docker would create a missing folder as root, and the
+server could not write the pages into it. Set `DOCKERSYNC_SHARE_URL` in the file to your own address.
+
+Saved as `compose.yaml` on the machine, the file needs no `-f compose.hardened.yaml` in any command.
+Going from one file to the other later keeps everything: both use the same image and the same `data`
+folder.
 
 ### Moving to another machine
 
